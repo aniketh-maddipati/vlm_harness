@@ -263,13 +263,14 @@ eq('multi-word completes',co('alr').ghost,'eady here');
 { const F=(o)=>Object.assign({sharp:0.6,high:0,exposure:0,blue:0,warmth:0,colour:0},o), S=(o)=>Object.assign({kind:'subject',id:'subject',area:0.1,sharp:0.8,peak:0.3},o);
   const G=[
     {frame:F({high:0.005}),things:[S({}),{kind:'sky',id:'sky',area:0.2,sharp:0.2,blue:0.6,high:0,exposure:0}]},            // in focus, nothing blown, blue sky
-    {frame:F({high:0.05,blown:{there:0.01,rebuild:0.03,gone:0.01}}),things:[S({peak:0.01})]},                               // focus behind, rebuild
+    {frame:F({high:0.05,blown:{there:0.01,rebuild:0.03,gone:0.01}}),things:[S({peak:0.01,sharp:0.5})]},                               // focus behind, rebuild
     {frame:F({high:0.05}),things:[{kind:'face',id:'face-1',area:0.01,sharp:0.7,eyes:0.1}]},                                  // no subject, white but no RAW read, eyes shut
     {frame:F({high:0.05,blown:{there:0.04,rebuild:0.01,gone:0}}),things:[S({area:0.02})]},                                   // subject too small, all there
     {frame:F({high:0.05,blown:{there:0,rebuild:0.02,gone:0.03}}),things:[S({}),{kind:'sky',id:'sky',area:0.3,high:0.6,sharp:0.1}]}, // gone, white sky
     {frame:{sharp:0.5,high:0}}];                                                                                            // an older measure: no colour
   const J=G.map(A.judge);
   eq('judge: focus on / behind / can\'t tell (no subject of size)',J.map(j=>j.focus),['on','behind',null,null,'on',null]);
+  eq('judge: a subject that is sharp itself is never focus missed (a lake at 0.85, 2026-12-14)',A.judge({frame:F({}),things:[S({peak:0.01,sharp:0.85})]}).focus,'on');
   eq('judge: highlights none / rebuild / no RAW read / there / gone',J.map(j=>j.hi),['none','rebuild',null,'there','gone','none']);
   eq('judge: sky blue / none / white, and null on a measure without colour',J.map(j=>j.sky),['blue','none','none','none','white',null]);
   eq('judge: eyes shut only with a face',J.map(j=>j.shut),[null,null,true,null,null,null]);

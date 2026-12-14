@@ -1719,18 +1719,19 @@ function readAs(w,v){ if(w.includes(v)) return true; const n=v.length; if(n<5||M
 // ---- what a photo measures, judged ---------------------------------------------------------------
 // judge(g): lumina.signals for one photo → the verdicts the ask line and the canvas's tile words share. Cuts from the owner's
 // 150 labelled photos where they exist (LookSignalQuery.swift, 2026-11-30): focus behind = the subject (3 % of the frame or more)
-// holds under 0.02 of the crisp detail (precision 0.80, recall 0.91). Highlights: white under 1 % of the frame is none; else by
+// holds under 0.02 of the crisp detail (precision 0.80, recall 0.91), and is not sharp itself: no missed focus of those labels reads 0.70 or more, while a
+// lake under mountains at 0.85 was called missed (Death Valley, 2026-12-14). Highlights: white under 1 % of the frame is none; else by
 // what the sensor holds (LookSensor): there, rebuild (one or two colours clipped) or gone. Sky: first guesses, not fitted. Eyes
 // shut under 0.15. Soft is not solved (0.50 / 0.45 on the labels): s is kept for ranking and the old soft word, hedged.
 // A verdict is null when the photo can't tell: no subject of size, no face, white with no RAW read, nothing measured.
-const JUDGE={liftFrom:0.5,cleanIso:3200,subjectFrom:0.03,behindPeak:0.02,whiteFrom:0.01,goneFrame:0.02,goneOfWhite:0.5,thereOfWhite:0.6,skyFrom:0.03,skyWhite:0.5,skyDark:-3,skyBlue:0.4,skyWarm:0.08,skyColour:0.1,shut:0.15,soft:0.5,cutFrom:0.1};
+const JUDGE={liftFrom:0.5,cleanIso:3200,subjectFrom:0.03,behindPeak:0.02,behindSharp:0.7,whiteFrom:0.01,goneFrame:0.02,goneOfWhite:0.5,thereOfWhite:0.6,skyFrom:0.03,skyWhite:0.5,skyDark:-3,skyBlue:0.4,skyWarm:0.08,skyColour:0.1,shut:0.15,soft:0.5,cutFrom:0.1};
 function judge(g){
   if(!g||typeof g!=='object'||!g.frame||typeof g.frame!=='object') return null;
   const num=v=>typeof v==='number'&&isFinite(v), T=(Array.isArray(g.things)?g.things:[]).filter(t=>t&&typeof t==='object'), F=g.frame, has=t=>num(t.sharp);
   const face=T.filter(t=>t.kind==='face'&&has(t)&&(t.area||0)>=0.004).sort((a,b)=>(b.area||0)-(a.area||0))[0]||null, B=T.filter(t=>['subject','person','animal','object'].includes(t.kind)&&has(t)&&(t.area||0)>=0.02).sort((a,b)=>(b.kind==='subject')-(a.kind==='subject')||(b.area||0)-(a.area||0));
   const body=(face&&face.of&&B.find(t=>t.id===face.of))||B[0]||null, m=face||body||F, at=body||face;
   const sub=T.find(t=>t.id==='subject'&&num(t.area)&&t.area>=JUDGE.subjectFrom&&has(t))||null;
-  const focus=sub&&num(sub.peak)?(sub.peak<JUDGE.behindPeak?'behind':'on'):null;
+  const focus=sub&&num(sub.peak)?(sub.peak<JUDGE.behindPeak&&sub.sharp<JUDGE.behindSharp?'behind':'on'):null;
   const white=num(F.high)?F.high:null, b=F.blown&&typeof F.blown==='object'?F.blown:null;
   const hi=white==null?null:white<JUDGE.whiteFrom?'none':!b||!num(b.gone)?null:(b.gone>=JUDGE.goneFrame||b.gone>=JUDGE.goneOfWhite*white)?'gone':(num(b.there)&&b.there>=JUDGE.thereOfWhite*white)?'there':'rebuild';
   const sk=T.filter(t=>t.kind==='sky'&&num(t.area)).sort((a,b)=>b.area-a.area)[0]||null;

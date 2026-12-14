@@ -224,12 +224,16 @@ class Canvas {
   // size (≥ CV_MIN_TILE px) where every band's divider, header and first row fit on screen, from the top; never larger than the zoom he was at; never while he is keying or
   // scrolling by hand. Leaving the bands (esc, ⌘Z, home) gives back his zoom and scroll.
   cvZoom(oc,cv,patch){ const s=this.state, el=this.scrollRef&&this.scrollRef.current, o=oc&&oc.at?oc.steps[oc.at]:null, n=cv.at?cv.steps[cv.at]:null;
+    /* one banded view after another (a follow-up on a set, its undo): one tile size from the same start, not his zoom back and in again; a zoom he made since is his */
+    if(o&&o._z0&&n&&n.bands&&o!==n){ const own=o._zt!=null&&s.tsz!==o._zt; this._anchor=null; this._cvZTop=0; if(own){ n._z0=n._z0||o._z0; n._zt=s.tsz; return; } if(n._z0&&n._zt!=null){ patch.tsz=n._zt; return; } n._z0=o._z0; n._zt=patch.tsz=this.cvFit(n,o._z0.tsz)??o._z0.tsz; return; }
     if(o&&o._z0&&o!==n&&!(n&&n._z0)){ patch.tsz=o._z0.tsz; this._cvZTop=o._z0.top; this._anchor=null; return; }   /* leaving a zoomed view: his zoom and place back */
-    if(!n||!n.bands||n._z0||!el||Date.now()-(this._keyT||0)<400||Date.now()-(this._scrollT||0)<400) return; const H=el.clientHeight||800, B=n.bands.length, avail=this.tileAvail(), mx=this.tszMax();
+    if(!n||!n.bands||n._z0||!el||Date.now()-(this._keyT||0)<400||Date.now()-(this._scrollT||0)<400) return; const pick=this.cvFit(n,s.tsz); if(pick==null) return; /* a small shoot's tiles keep one size: nothing to zoom */
+    n._z0={tsz:s.tsz,top:el.scrollTop}; n._zt=patch.tsz=pick; this._cvZTop=0; this._anchor=null; }
+  // the tile size a banded view opens at, from the size `from`: smaller, or null for no change
+  cvFit(n,from){ const el=this.scrollRef.current, H=el&&el.clientHeight||800, B=n.bands.length, avail=this.tileAvail(), mx=this.tszMax();
     const per=i=>i>=mx?1:this.perAt(i), tw=i=>{ const p=per(i); return p>1?Math.floor((avail-(p-1)*8)/p):Math.min(avail,this.tw0(i)); }, byId=this.data.byId, RW=n.bands.map(b=>{ const m={}; b.ids.forEach(id=>{ const f=byId[id], k=f?f.mi:-1; m[k]=(m[k]||0)+1; }); return Object.values(m); });
     /* every band but the last whole (the next divider comes after it), the last one's divider, header and first line */ const need=i=>{ const p=per(i), th=Math.round(tw(i)*2/3); let h=18; RW.forEach((rows,k)=>{ const dv=n.bands[k].loud?60:36; if(k<B-1) h+=dv+rows.reduce((a,c)=>a+56+Math.ceil(c/p)*(th+8),0); else h+=dv+56+th+8; }); return h; };
-    let pick=null; for(let i=Math.min(s.tsz,mx);i>=0;i--){ if(tw(i)<Component.CV_MIN_TILE) break; pick=i; if(need(i)<=H) break; } if(pick==null||pick>=s.tsz||tw(pick)>=tw(Math.min(s.tsz,mx))) return; /* a small shoot's tiles keep one size: nothing to zoom */
-    n._z0={tsz:s.tsz,top:el.scrollTop}; patch.tsz=pick; this._cvZTop=0; this._anchor=null; }
+    let pick=null; for(let i=Math.min(from,mx);i>=0;i--){ if(tw(i)<Component.CV_MIN_TILE) break; pick=i; if(need(i)<=H) break; } return pick==null||pick>=from||tw(pick)>=tw(Math.min(from,mx))?null:pick; }
   cvBands(B){ if(!Array.isArray(B)||!B.length) return null; const by=this.data.byId, seen=new Set(), out=[]; B.slice(0,8).forEach(b=>{ if(!b) return; const ids=(Array.isArray(b.ids)?b.ids:[]).map(String).filter(id=>by[id]&&!seen.has(id)); ids.forEach(id=>seen.add(id)); if(!ids.length) return; out.push({name:b.name==null?null:String(b.name).slice(0,60),ids,quiet:!!b.quiet,one:!!b.one,loud:!!b.loud,exact:!!b.exact}); });
     const rest=this.data.order.filter(id=>!seen.has(id)); if(rest.length) out.push({name:'the rest',ids:rest,quiet:true,rest:true}); if(out.length<2) return null; out.forEach(b=>Object.defineProperty(b,'_s',{value:new Set(b.ids)})); return out; }
   // a divider's click folds its band to bars and back (never hidden by default)
