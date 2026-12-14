@@ -51,11 +51,12 @@ const tabs = () => p.$$eval('[data-lkto]', b => b.map(x => x.innerText.trim()));
 const typeEv = async v => { await p.click('[data-slider="ev"] [data-lumina="slider-value"]'); await p.waitForTimeout(150); await p.keyboard.press('Meta+a'); await p.keyboard.type(v); await p.keyboard.press('Enter'); await p.waitForTimeout(600); };
 const lookOn = () => p.evaluate(() => document.querySelector('[data-lumina="viewer-look"]')?.dataset.look || '');
 // Mean brightness of two boxes of the picture as composited (a screenshot, decoded in the page): the middle of the disc and
-// the top-left corner, without the EV badge over it.
+// the top-left corner, without what floats over it: the EV badge, and the "1 clip ready" note, which leaves by itself after a few
+// seconds (caught by some of the shots and not others, it read as a corner 4 brighter: red or green by luck since 2026-12-08).
 const means = async () => {
-  await p.evaluate(() => document.querySelectorAll('[data-lumina="ev-badge"]').forEach(b => { b.style.visibility = 'hidden'; }));
+  await p.evaluate(() => [...document.querySelectorAll('[data-lumina="ev-badge"]'), ...[...document.querySelectorAll('[data-lumina="load-status"]')].map(e => e.parentElement)].forEach(b => { b.dataset.hid = '1'; b.style.visibility = 'hidden'; }));
   const el = await p.$('[data-lumina="clip-row"] [data-pic="1"] > div'); const png = (await el.screenshot()).toString('base64');
-  await p.evaluate(() => document.querySelectorAll('[data-lumina="ev-badge"]').forEach(b => { b.style.visibility = ''; }));
+  await p.evaluate(() => document.querySelectorAll('[data-hid]').forEach(b => { delete b.dataset.hid; b.style.visibility = ''; }));
   return p.evaluate(async b64 => { const im = new Image(); im.src = 'data:image/png;base64,' + b64; await im.decode(); const c = document.createElement('canvas'); c.width = 64; c.height = 36;
     const x = c.getContext('2d'); x.drawImage(im, 0, 0, 64, 36); const d = x.getImageData(0, 0, 64, 36).data;
     const box = (x0, y0, x1, y1) => { let s = 0, n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * 64 + x) * 4; s += d[i] + d[i + 1] + d[i + 2]; n++; } return s / n / 3; };
