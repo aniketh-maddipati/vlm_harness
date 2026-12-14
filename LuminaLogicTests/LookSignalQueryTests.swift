@@ -84,12 +84,13 @@ final class LookSignalQueryTests: XCTestCase {
     // MARK: Verdicts
 
     func testFocusBehindIsASubjectHoldingNoneOfTheCrispDetail() throws {
-        XCTAssertEqual(Q.focus(photo(nil, [subject(peak: 0.01)])), "behind")
-        XCTAssertEqual(Q.focus(photo(nil, [subject(peak: 0.02)])), "on", "at the cut is not behind")
+        XCTAssertEqual(Q.focus(photo(nil, [subject(sharp: 0.69, peak: 0.01)])), "behind")
+        XCTAssertEqual(Q.focus(photo(nil, [subject(sharp: 0.7, peak: 0.01)])), "on", "a subject this sharp itself is never a missed focus")
+        XCTAssertEqual(Q.focus(photo(nil, [subject(sharp: 0.5, peak: 0.02)])), "on", "at the cut is not behind")
         XCTAssertNil(Q.focus(photo()), "no subject")
         XCTAssertNil(Q.focus(photo(nil, [subject(peak: nil)])), "no crisp detail anywhere to place")
         XCTAssertNil(Q.focus(photo(nil, [subject(peak: 0, area: 0.01)])), "a subject too small to judge")
-        let a = try ask(["where": [["key": "focus", "is": "behind"]]], [("a", photo(nil, [subject(peak: 0.01)])), ("b", photo(nil, [subject(peak: 0.6)])), ("c", photo())])
+        let a = try ask(["where": [["key": "focus", "is": "behind"]]], [("a", photo(nil, [subject(sharp: 0.5, peak: 0.01)])), ("b", photo(nil, [subject(peak: 0.6)])), ("c", photo())])
         XCTAssertEqual(a.rows.map(\.rel), ["a"]); XCTAssertEqual(a.rows[0].focus, "behind"); XCTAssertEqual(a.failed, 1); XCTAssertEqual(a.unknown, 1)
     }
 

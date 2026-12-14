@@ -10,7 +10,7 @@ final class SetsAskProgramTests: XCTestCase {
     func testTheBundledLanguageIsLangMjs() throws {
         let l = try lang()
         XCTAssertEqual(l.v, 1)
-        XCTAssertEqual(l.ops.count, 38)
+        XCTAssertEqual(l.ops.count, 39)
         XCTAssertEqual(l.ops.first?.name, "view")
         XCTAssertTrue(l.refs.contains("@these") && l.by.contains("scene") && l.look.contains("wb"))
         XCTAssertEqual(l.line("look"), #"{"op":"look","on":SET,"key":"ev|wb|tint|con|hl|sh|wh|bl|vib|sat|clr|dhz|shp|nr|vig","by"?:n -10000..10000,"to"?:n -10000..10000,"auto"?:true|false}"#)
