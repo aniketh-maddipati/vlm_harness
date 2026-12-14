@@ -23,6 +23,10 @@
 # (notifyutil, no polling) and builds at once ("up to date · <sha8>" when nothing changed).
 # On the hot checkout the watcher runs under launchd (com.lumina.dev.watch, Scripts/validator.py devwatch).
 #
+# Edit's Remove an object (Debug) needs a helper beside the app (Tools/removal/removal_server.py, 127.0.0.1:1237): started here
+# when its model is on this Mac (~/LuminaEvidence/object-removal) and nothing answers there. It starts itself again when its files
+# change, holds its model only while it works, and stops with --quit. LUMINA_DEV_REMOVAL=0 leaves it out.
+#
 # The dev app has its own bundle id (com.lumina.app.dev), so its sandbox container, sessions and
 # folder grants are its own: it never reads or writes the real app's sessions. It is a Debug build:
 # Edit latency and anything the sandbox or the release settings decide are measured on the Release
@@ -60,7 +64,7 @@ quit_app() {
   for _ in $(seq 1 50); do running || return 0; sleep 0.1; done
   pkill -9 -f "^$BIN" 2>/dev/null || true
 }
-if [[ $QUIT == 1 ]]; then quit_app; echo "dev app quit"; exit 0; fi
+if [[ $QUIT == 1 ]]; then quit_app; [[ "$ID" == com.lumina.app.dev ]] && pkill -f 'Tools/removal/removal_server.py 1237' 2>/dev/null || true; echo "dev app quit"; exit 0; fi
 
 # One dev.sh at a time: there is one dev app and one build folder, and two would relaunch over each other.
 mkdir -p "$CACHE"
@@ -129,6 +133,17 @@ since_push() {
   [[ -n $t ]] && echo " · $(( $(date +%s) - t )) s after the push"
   return 0
 }
+removal_helper() {
+  local home="$HOME/LuminaEvidence/object-removal" py="$HOME/LuminaEvidence/object-removal/venv/bin/python"
+  [[ "$ID" == com.lumina.app.dev && "${LUMINA_DEV_REMOVAL:-1}" != 0 && -x "$py" && -d "$home/models/klein-4b-q4" && -f "$SRC/Tools/removal/removal_server.py" ]] || return 0
+  curl -s -m 1 -o /dev/null http://127.0.0.1:1237/health && return 0
+  # its own session, so it outlives a one-off dev.sh and the watcher's restarts
+  "$py" - "$py" "$SRC/Tools/removal/removal_server.py" "$home/helper.log" <<'PY' 2>/dev/null || true
+import subprocess, sys
+py, server, log = sys.argv[1:4]
+subprocess.Popen([py, server, '1237'], stdin=subprocess.DEVNULL, stdout=open(log, 'a'), stderr=subprocess.STDOUT, start_new_session=True, cwd='/')
+PY
+}
 tell_app() {   # outcome [1 when Update Now asked for it]
   [[ -d "$APP/Contents/Resources" ]] || return 0
   local sha subj; sha="$(git -C "$SRC" rev-parse --short=8 HEAD)"; subj="$(git -C "$SRC" log -1 --format=%s | cut -c1-50)"
@@ -169,6 +184,7 @@ build() {
     echo "$(when) ✓ $what · $((SECONDS - t0)) s · app $OUTCOME$(since_push)"
   fi
   echo "$web" > "$CACHE/running.web"
+  removal_helper
 }
 
 echo "→ $SRC"

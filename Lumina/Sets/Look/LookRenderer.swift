@@ -62,12 +62,12 @@ nonisolated final class LookRenderer: @unchecked Sendable {
 
     // MARK: the developed cache
 
-    private static func key(_ rel: String, _ px: Int, _ decoder: Int?, _ nr: Double?, _ dust: Bool) -> String {
-        "\(rel)|\(px)|\(decoder ?? 0)|\(nr.map { Int($0.rounded()) } ?? -1)|\(dust ? LookDust.Registry.shared.generation : 0)"
+    private static func key(_ rel: String, _ px: Int, _ decoder: Int?, _ nr: Double?, _ dust: Bool, _ fixes: [String]) -> String {
+        "\(rel)|\(px)|\(decoder ?? 0)|\(nr.map { Int($0.rounded()) } ?? -1)|\(dust ? LookDust.Registry.shared.generation : 0)|\(fixes.joined(separator: ","))"
     }
 
-    func developed(url: URL, rel: String, px: Int, decoder: Int? = nil, nr: Double? = nil, dust: Bool = false, preview: LookBases.PreviewFallback? = nil) throws -> LookPipeline.Developed {
-        let key = Self.key(rel, px, decoder, nr, dust)
+    func developed(url: URL, rel: String, px: Int, decoder: Int? = nil, nr: Double? = nil, dust: Bool = false, fixes: [String] = [], preview: LookBases.PreviewFallback? = nil) throws -> LookPipeline.Developed {
+        let key = Self.key(rel, px, decoder, nr, dust, fixes)
         let hit: Entry? = lock.withLock { () -> Entry? in
             guard let e = cache[key] else { return nil }
             order.removeAll { $0 == key }; order.append(key); _stats.cacheHits += 1
@@ -75,7 +75,7 @@ nonisolated final class LookRenderer: @unchecked Sendable {
         }
         if let hit { return hit.dev }
         let t0 = Date()
-        let raw: LookPipeline.Developed
+        var raw: LookPipeline.Developed
         do {
             raw = try LookPipeline.developAny(url: url, longEdge: px, rules: pipeline.rules, decoderVersion: decoder, nr: nr, dust: dust)
         } catch {
@@ -83,6 +83,7 @@ nonisolated final class LookRenderer: @unchecked Sendable {
             guard let p = preview else { throw error }
             raw = try LookPipeline.developPreview(url: url, offset: p.offset, length: p.length, orientation: p.orientation, longEdge: px)
         }
+        raw = LookPatch.apply(fixes, to: raw, url: url, rules: pipeline.rules)
         let (dev, bytes) = try pipeline.rasterised(raw)
         lock.withLock {
             _stats.developed += 1
@@ -121,7 +122,7 @@ nonisolated final class LookRenderer: @unchecked Sendable {
         let key = Self.staleKey(rel, lane)
         if isStale(rel: key, seq: seq) { lock.withLock { _stats.stale += 1 }; throw Stale() }
         let parsed = try Look.parse(look)
-        var dev = try developed(url: url, rel: rel, px: px, decoder: decoder, nr: parsed.nr, dust: parsed.dust, preview: preview)
+        var dev = try developed(url: url, rel: rel, px: px, decoder: decoder, nr: parsed.nr, dust: parsed.dust, fixes: parsed.fixes, preview: preview)
         // The developed image is the whole upright photo: its masks fill it.
         if !parsed.locals.isEmpty, let found = masks?() { dev = dev.withMasks(found, key: LookPipeline.PhotoMasks.key(rel: rel, found)) }
         if isStale(rel: key, seq: seq) { lock.withLock { _stats.stale += 1 }; throw Stale() }

@@ -93,6 +93,7 @@ nonisolated final class SetsEditedTiles: @unchecked Sendable {
         let parsed = try Look.parse(look)
         var dev = try bytes.map { try LookPipeline.developPreview(data: $0, orientation: preview.orientation, longEdge: px, key: "preview|\(rel)|\(preview.offset)|\(preview.length)") }
             ?? LookPipeline.developPreview(url: url, offset: preview.offset, length: preview.length, orientation: preview.orientation, longEdge: px)
+        dev = LookPatch.apply(parsed.fixes, to: dev, url: url, rules: pipeline.rules)
         if !parsed.locals.isEmpty, let found = masks?() { dev = dev.withMasks(found, key: LookPipeline.PhotoMasks.key(rel: rel, found)) }
         let data = try pipeline.jpeg(pipeline.apply(parsed, to: dev), quality: 0.88)
         lock.withLock { _stats.rendered += 1; _stats.lastRenderMs = Date().timeIntervalSince(t0) * 1000 }

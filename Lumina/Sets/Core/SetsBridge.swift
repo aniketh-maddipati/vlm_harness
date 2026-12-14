@@ -70,6 +70,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// The ask line's fine-tuned planner on the Mac's loopback (`lumina.askPlanner`, SetsAskPlannerLM). Debug builds only.
     let askPlannerLM = SetsAskPlannerLM()
     let askWake = SetsAskWake()
+    /// Better removal, through the helper on the Mac's loopback (`lumina.removal`, SetsRemoval). Debug builds only.
+    let removal = SetsRemoval()
     /// The 4B's index of the shoot for the ask line's words (`lumina.askIndex`). Debug builds only.
     private(set) lazy var askIndex = SetsAskIndex(ingest: ingest)
     /// The most photos one `askIndex` call may name `first` (the rows on screen and an ask's candidates).
@@ -249,6 +251,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         self.shoots = SetsShootStore(supportDir: supportDir)
         self.access = access ?? SetsAccess()
         self.report = SetsFailureReport(directory: supportDir.appendingPathComponent("reports", isDirectory: true))
+        LookPatch.Store.shared.directory = supportDir.appendingPathComponent("removals", isDirectory: true)
         self.report.includePaths = Self.prefs?["reportPaths"] as? Bool == true
         super.init()
         SetsAccess.removeLegacyBookmarks(supportDir: supportDir)
@@ -1495,6 +1498,35 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "canvasLoupe":
             canvas?.loupe(on: body["on"] as? Bool ?? false, roi: roi(body["roi"]))
             return (true, nil)
+        #if DEBUG
+        case "removal":
+            // Better removal (Debug builds only; Release has no such op): `do` is ready (the helper's state, null when it
+            // isn't running), pick (the outline under the clicks, in the photo's preview), show (an outline on the canvas,
+            // null hides it), run (takes it out: {id, how, left, tries, ms}, the id for the look's `fix:`) or stop.
+            switch body["do"] as? String {
+            case "ready":
+                guard var h = await removal.health() else { return (NSNull(), nil) }
+                h["pick"] = await SkimPrompt.status()
+                return (h, nil)
+            case "pick":
+                guard let p = Self.ingestPreview(body["preview"]), let points = SkimFollow.promptPoints(body["points"]) else { return (NSNull(), nil) }
+                let ingest = self.ingest
+                guard let jpeg = await Task.detached(operation: { try? ingest.preview(p) }).value,
+                      let found = await removal.pick(key: "\(p.rel)|\(p.offset)", jpeg: jpeg, points: points) else { return (NSNull(), nil) }
+                return (found.dictionary, nil)
+            case "show":
+                return (canvas?.showOutline(SetsRemoval.outline(body["outline"])) ?? false, nil)
+            case "run":
+                guard let rel = body["rel"] as? String, let url = resolve(rel), let o = SetsRemoval.outline(body["outline"]), let job = SkimFollow.trackID(body["job"]) else { return (NSNull(), nil) }
+                let removal = self.removal, look = body["look"] as? String ?? "", name = String((body["name"] as? String ?? "").prefix(80)), d = decoders(for: body["model"] as? String ?? "?").region
+                let r = await Task.detached(priority: .userInitiated) { SetsRemoval.Answer(value: await removal.remove(url: url, look: look, outline: o, name: name, decoder: d, job: job)) }.value
+                return (r.value, nil)
+            case "stop":
+                if let job = SkimFollow.trackID(body["job"]) { await removal.stop(job: job) }
+                return (true, nil)
+            default: return (NSNull(), nil)
+            }
+        #endif
         case "canvasMask":
             // `lumina.edit.showMask(id | null)` (DESIGN-ASKS Prompt 28 §3): the canvas draws that mask's
             // outline over the photo, a hairline with a faint tint inside, in its own coordinates

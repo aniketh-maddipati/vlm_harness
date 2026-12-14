@@ -225,6 +225,14 @@ export class Bridge {
       case 'shootHeader': return this.header;
       case 'decoderUpdate': this.canvas.updates++; this.header = Object.assign({}, this.header, { decoder: this.header.newest, offerUpdate: false }); return this.header;
       case 'canvasEnter': this.canvas.entered.push(msg); if (this.canvas.enterMs) await new Promise(r => setTimeout(r, this.canvas.enterMs)); this.canvas.answered = (this.canvas.answered || 0) + 1; if (this.canvas.refuse) throw new Error(this.canvas.refuse); return Object.assign({ decoderCanvas: 8, decoderRegion: 8 }, this.header, { canvas: this.canvas.path });
+      // SetsBridge removal (Debug): the helper's state, the outline under the clicks, the outline on the canvas, the run.
+      case 'removal': { const R = this.removal = this.removal || {}; (R.asks = R.asks || []).push(msg);
+        if (msg.do === 'ready') return R.off ? null : Object.assign({ ready: true, pick: 'ready', job: '', tries: 0 }, R.state || {});
+        if (msg.do === 'pick') return R.pick ? R.pick(msg) : null;
+        if (msg.do === 'show') return this.canvas.path === 'native';
+        if (msg.do === 'stop') { if (R.stop) R.stop({ stopped: true }); return true; }
+        if (msg.do === 'run') return new Promise(done => { R.stop = done; R.finish = r => done(Object.assign({ id: msg.job, how: 'words', left: 0, tries: 1, ms: 50000 }, r || {})); });
+        return null; }
       case 'dust': this.dustItems = msg.items; return this.dustAnswer || null;
       case 'canvasLeave': this.canvas.entered.push({ leave: true }); return true;
       case 'canvasLayout': this.canvas.layouts.push(msg); return { path: this.canvas.path };
