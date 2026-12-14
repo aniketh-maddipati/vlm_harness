@@ -6053,9 +6053,6 @@ class Component extends DCLogic {
   // The intervals of capture time the ask line groups clips by (runs of one minute unless it says otherwise): [seconds, size].
   static TI = [[5, 4], [10, 3], [30, 3], [60, 2], [120, 2], [300, 2], [600, 1], [1800, 1], [3600, 1], [10800, 1], [86400, 1]];
   static TI_DEF = 3;
-  // No transitions (LOCAL-CHANGES 161): a regroup lands at once and a pinch let go snaps back. The pinch itself still
-  // follows the fingers; true brings back the glide, the fade and the spring.
-  static MOTION = false;
   // the motion tokens for Web Animations (the CSS has --t1 / --t2 / --t3 / --ease; docs/motion/MOTION.md)
   static T = {t1:120, t2:180, t3:240, ease:'cubic-bezier(0.2,0.8,0.2,1)'};
   static tiWord(s) { return s < 60 ? s + ' s' : s < 3600 ? s / 60 + ' min' : s < 86400 ? s / 3600 + ' h' : 'day'; }
@@ -6154,7 +6151,7 @@ class Component extends DCLogic {
       const el = e && e.target && e.target.closest ? e.target.closest('[data-gi]') : null, id = el ? el.getAttribute('data-first') : null, r = sc.getBoundingClientRect();
       const px = e && e.clientX != null ? e.clientX : r.left + sc.clientWidth / 2, py = e && e.clientY != null ? e.clientY : r.top + sc.clientHeight / 2;
       this.pzOn = {id:id && this.byId[id] ? id : st.cur, px, py}; this.pz = 0;
-      try { inner.getAnimations().forEach(a => a.cancel()); } catch (x) {}
+      try { const A = inner.getAnimations(); if (A.length) { const k = new DOMMatrix(getComputedStyle(inner).transform).a; if (k > 0) this.pz = Math.log(k); A.forEach(a => a.cancel()); } } catch (x) {}   // still easing from the last one: it goes on from there
       inner.style.transformOrigin = (px - r.left - inner.offsetLeft) + 'px ' + (py - r.top - inner.offsetTop + sc.scrollTop) + 'px';
     }
     const P = this.pzOn; this.pz += dz; clearTimeout(this.pzT); this.pzT = setTimeout(() => this.cvPinchEnd(), this.gsOn ? 6000 : 180);   // fingers resting on the trackpad hold the grid where it is; ⌃ and the wheel say no end
@@ -6168,7 +6165,8 @@ class Component extends DCLogic {
   cvPinchEnd(now) {
     clearTimeout(this.pzT); const inner = this.fIn, P = this.pzOn, pz = this.pz || 0; this.pzOn = null; this.pz = 0; const M = window.LuminaMotion; if (M && M.toward) M.toward(null, null, null); if (!inner || !P) return;
     const s = Math.exp(P.home ? pz * 0.45 : this.cvRub(pz)); inner.style.transform = ''; inner.style.opacity = ''; if (!now && P.home >= 1 && this.goShared()) return;
-    if (Component.MOTION && !now && Math.abs(s - 1) > 0.004) { try { inner.animate([{transform:'scale(' + s + ')'}, {transform:'scale(1)'}], {duration:Component.T.t3, easing:Component.T.ease}); } catch (x) {} }
+    // let go, it eases into place on Photos' spring (owner 2026-12-14); at once with Reduce Motion
+    if (!now && M && !M.reduced() && Math.abs(s - 1) > 0.004) { try { inner.animate([{transform:'scale(' + s + ')'}, {transform:'scale(1)'}], {duration:M.ms({spring:'settle'}), easing:M.easing({spring:'settle'})}); } catch (x) {} }
   }
   // K R on a tile: the clip's mark on or off. A folded stack: K keeps the take on top, R throws the whole stack on the Trash pile.
   cvMark(m, gi) {

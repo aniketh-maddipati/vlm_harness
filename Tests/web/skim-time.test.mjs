@@ -58,10 +58,9 @@ test('grouping: a clip whose time can’t be read stays with the clip before it'
   assert.deepEqual(C.tiCuts([NaN, NaN, at('14:00:00')], 60), [], 'leading unknown times join the first run');
 });
 
-test('motion: tiles glide to their new places on the one spring; a pinch let go does not bounce', () => {
-  assert.match(src, /\n  static MOTION = false;/);
+test('motion: tiles glide to their new places on the one spring; a pinch let go eases into place', () => {
   assert.match(src, /if \(Component\.TV_MOTION\) this\.tvLand\(flip, true\)/, 'under a pinch too: the other clips slide when the rows change size (skim-pinch-browser.mjs)');
-  assert.match(src, /if \(Component\.MOTION && !now && Math\.abs\(s - 1\) > 0\.004\)/);
+  assert.match(src, /if \(!now && M && !M\.reduced\(\) && Math\.abs\(s - 1\) > 0\.004\)/, 'let go, it eases into place as in Photos; at once with Reduce Motion');
 });
 
 
