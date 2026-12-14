@@ -2388,5 +2388,105 @@ LuminaAsk.coupleAges=function(people,match,ages){ const R={}; for(const p of (Ar
   return out; };
 LuminaAsk.WHO_SAY={bride:'the bride',groom:'the groom',couple:'the couple','bride-family':"the bride's family",'groom-family':"the groom's family"};
 LuminaAsk.surface=name=>SURFACES[name]?(BUILT[name]||(BUILT[name]=build(SURFACES[name]))):null;
+// ---- One sentence for a whole shoot (owner 2026-12-14): "pick 10 that capture the end to end and put them up top, that includes people and a wide
+// opener, the others into buckets by focus, then auto from a warm 6600, adjusted a little to what is in the photo". Read loosely, clause by clause and in
+// any order, into one spec; short follow-ups ("12", "more people", "no signs", "cooler", "swap the third") edit that spec. Pure: no page, no photos moved.
+//   read(text, prev) → {n, cover, must:[{w,n}], not:[w], bucket, keep, auto, K, ev, who, ban, hold, unread} | null (not such an ask: the line reads it as before)
+//   want(spec, items, ctx) → the words neither the grammar nor the photos' own facts answer (the page asks the image match, ctx.found[w] = [ids])
+//   plan(spec, items, ctx) → {top:[id], why:{id:word}, bands:[{name, ids, one, quiet, loud}], miss:[w], say}
+//   look(spec, facts, auto) → the sliders one photo ends with
+LuminaAsk.set=(()=>{
+  const NUM={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,fifteen:15,twenty:20,thirty:30,'a dozen':12,dozen:12,a:1,an:1,some:2,'a few':3,'a couple of':2}, ORD={first:0,second:1,third:2,fourth:3,fifth:4,sixth:5,seventh:6,eighth:7,ninth:8,tenth:9,last:-1};
+  const N='(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|a dozen|dozen)', num=w=>/^\d+$/.test(w)?+w:NUM[w]||0, clampK=k=>Math.max(2500,Math.min(10000,Math.round(k/50)*50));
+  const COVER=/\b(end to end|end-to-end|start to finish|beginning to end|(?:whole|entire|full) (?:day|story|shoot|trip|thing|evening|night|wedding|event|session)|(?:tells?|telling) (?:me )?(?:the|a|my|our) (?:\w+ )?(?:story|day|trip)|story of|sums? (?:it |this |the \w+ )?up|captures?|capturing|represents?|representing|covers?|covering|summari[sz]es?|photo essay|across the (?:day|shoot|trip))\b/;
+  const TOP=/\b(up top|on top|at the top|to the top|up front|top row|first row)\b/, FOC=/\b(focus\w*|sharp\w*|soft\w*|blur\w*)\b/, PILE=/\b(buckets?|bucketed|piles?|bins?|tiers?|separate\w*|split|divide\w*|sort(?:ed)?|group(?:ed)?|break|organi[sz]e\w*)\b/;
+  const KEL=/\b(\d{4,5}) ?(?:k|kelvin)?\b|\b(\d(?:\.\d{1,2})) ?k\b/, AUTO=/\bauto(?:[- ]?(?:edit|tone|adjust|look|correct))?\b/, WBW=/\b(white ?bal\w*|white ?blaa?n\w*|wb|temp(?:erature)?|kelvin|warm\w*|cool\w*)\b/, LOOKW=/\b(adjust\w*|tweak\w*|nudge\w*|tune\w*|accordingly|according)\b/;
+  const INC=/\b(?:(?:that|which|and|it|they|also) )*(?:includ(?:es?|ing)|must have|has to have|have to have|needs? to have|featuring|make sure (?:there (?:is|are)|we have|to (?:get|include|have)|it has|you (?:get|include))|with)\b/;
+  const STOP='(?=\\s*(?:[;]|\\.\\s|\\.$|,?\\s*(?:and )?(?:then|put|place|move|for the (?:rest|others?)|the (?:rest|others?)|separate|split|group|buckets?|piles|sort|apply|auto|start|give them|use|go from|going from|without|no|but|up top|on top|at the top)\\b|$))';
+  const clean=s=>String(s||'').toLowerCase().replace(/[’‘`]/g,"'").replace(/\.{2,}|…/g,' ').replace(/\bend-to-end\b/g,'end to end').replace(/(\d),(\d{3})\b/g,'$1$2').replace(/\s+/g,' ').trim();
+  const noun=w=>w.replace(/^(?:(?:the|a|an|some|any|my|our|of|at least|maybe|also|and|photos? of|shots? of|pics? of|photos? with)\s+)+/,'').replace(/\s+(?:in it|in there|too|as well|please|photos?|shots?|pics?|pictures?|ones?)$/,'').trim();
+  // "people, two wide shots and the sunset" → [{w:'people',n:1},{w:'wide',n:2},{w:'sunset',n:1}]
+  const list=s=>clean(s).split(/\s*(?:,|&|\+|\bplus\b|\band\b)\s*/).map(x=>{ const m=new RegExp('^(?:at least )?'+N+'\\s+(.+)$').exec(x.trim()); const w=noun(m?m[2]:x.trim()); return w&&/[a-z]{3}/.test(w)&&!TOP.test(w)?{w,n:m?num(m[1]):1}:null; }).filter(Boolean);
+  const kOf=t=>{ const m=KEL.exec(t); if(!m) return null; const k=m[1]?+m[1]:Math.round(+m[2]*1000); return k>=2500&&k<=10000?k:null; };
+  const blank=()=>({n:null,cover:false,must:[],not:[],bucket:null,keep:false,auto:false,K:null,ev:0,who:'all',ban:[],hold:null,unread:[]});
+
+  function read(text,prev){ const t=clean(text); if(!t) return null; if(prev){ const f=follow(t,prev); if(f) return f; }
+    const S=blank(), k0=kOf(t), auto=AUTO.test(t), cm=new RegExp('\\b(?:pick|choose|find|get|give me|select|show(?: me)?|keep|best|top|want|need|lets pick|take|grab|pull(?: out)?)\\s+(?:me\\s+|out\\s+|the\\s+|my\\s+|best\\s+|top\\s+|just\\s+|about\\s+|around\\s+)*'+N+'\\b').exec(t)||new RegExp('\\b'+N+'\\s+(?:photos?|shots?|pics?|pictures?|images?|frames?|keepers?)\\s+(?:that|which|to|from|across)\\b').exec(t);
+    const n=cm?num(cm[1]):0, cover=COVER.test(t), piles=PILE.test(t)&&FOC.test(t), hasTop=TOP.test(t);
+    const set=n>1&&cover, others=/\b(?:rest|others?|remaining|everything else)\b/.test(t), look=auto||(k0!=null&&WBW.test(t));
+    if(!(set||(n>1&&hasTop&&(piles||look||INC.test(t)))||(look&&piles))&&!(look&&only(t))) return null;
+    if(n>1){ S.n=Math.min(40,n); S.cover=cover||!/\b(?:best|top|sharpest)\b/.test(cm[0]); S.keep=/^keep\b/.test(cm[0])||/\b(?:keep|mark) (?:them|those|these)\b/.test(t);
+      let u=t.slice(cm.index); const m=INC.exec(u); if(m){ const r=new RegExp('^\\s*(.*?)'+STOP).exec(u.slice(m.index+m[0].length)); if(r&&!KEL.test(r[1])&&!FOC.test(r[1])) S.must=list(r[1]); }
+      const nr=/(?:^|[\s,])(?:without|no|not|skip|leave out|except)\s+(?:any\s+|the\s+)?([a-z][a-z' -]*?)(?=\s*(?:[,.;]|\band\b|\bthen\b|\bput\b|\bup top\b|\bon top\b|\bfor the\b|\bwith\b|$))/g; let x; while((x=nr.exec(u))){ const w=noun(x[1]); if(w&&!AUTO.test(w)) S.not.push(w); } }
+    if(piles) S.bucket='focus'; else if(S.n&&others&&PILE.test(t)) S.bucket='focus';
+    if(look){ S.auto=auto&&!/\b(?:no|without|not) auto\b/.test(t); S.K=k0; if(k0==null&&/\bwarm\b/.test(t)&&S.auto) S.K=6600; /* "from a warm white balance": the owner's number */ const lk=t.slice(Math.max(0,t.search(AUTO))); S.who=/\b(?:only|just|to|on) the (?:rest|others?)\b/.test(lk)?'rest':S.n&&new RegExp('\\b(?:only|just|to|on) the (?:'+N+'|top|picks?|set)\\b').test(lk)?'top':'all'; }
+    return S; }
+  // an ask for a look alone runs here only when every word is about the look: "auto on the dunes" names photos, and that is the line's to read
+  const only=t=>!t.replace(KEL,' ').replace(AUTO,' ').split(/[^a-z']+/).some(w=>w&&!/^(?:apply|an?|the|all|everything|every|photos?|photo|of|them|it|to|on|and|then|but|from|at|with|going|go|start|starting|set|use|using|give|put|make|please|white|balance\w*|blaance|wb|temp|temperature|k|kelvin|warm|warmer|cool|base|adjust\w*|tweak\w*|nudge\w*|a|little|bit|slightly|accordingly|according|objects?|settings?|scene|subject|light|things?|for|each|one|whole|shoot|look|tone)$/.test(w));
+
+  // a follow-up edits the set on screen; every word must be read, else null and the line takes it as it always did
+  function follow(t,prev){ const S=JSON.parse(JSON.stringify(prev)); S.unread=[]; S.hold='all'; let did=false; /* the ten stay as they are: the words change as few of them as they can */ const parts=t.replace(/^(?:no|nope|actually|ok|okay|now|and|also)[,\s]+(?=\S+ \S|\d)/,m=>/^no\b/.test(m)&&!/,/.test(m)?m:'').split(/\s*(?:,|;|\band then\b|\bthen\b|\band\b(?= (?:more|no|less|fewer|warmer|cooler|brighter|darker|swap|make|add|without|\d)))\s*/).filter(Boolean);
+    for(const p0 of parts){ const p=p0.replace(/^(?:and|also|now|make (?:it|them|that)|just|give me|show(?: me)?)\s+/,'').replace(/\s+(?:please|instead|photos?|of them)$/,''); let m;
+      if((m=new RegExp('^'+N+'$').exec(p))&&num(m[1])>1&&S.n){ const k=Math.min(40,num(m[1])); S.n=k; }
+      else if((m=/^(?:(?:from|at|to|base|start(?:ing)? (?:from|at))\s+)?(\d{4,5}|\d\.\d{1,2}) ?k?$/.exec(p))&&kOf(p+(/\./.test(m[1])&&!/k$/.test(p)?'k':''))){ S.K=kOf(p+(/\./.test(m[1])&&!/k$/.test(p)?'k':'')); }
+      else if((m=/^(?:(a bit|a little|slightly|much|a lot|way) )?(warmer|cooler|colder|brighter|darker)(?: (a bit|a little|slightly|a lot))?$/.exec(p))){ const a=m[1]||m[3]||'', f=/much|lot|way/.test(a)?2:a?0.5:1, up=/warmer|brighter/.test(m[2])?1:-1; if(/er$/.test(m[2])&&/warm|cool|cold/.test(m[2])) S.K=clampK((S.K||5500)+up*300*f); else S.ev=+(S.ev+up*0.3*f).toFixed(2); }
+      else if(/^(?:as shot|white balance as shot|wb as shot)$/.test(p)) S.K=null;
+      else if(/^(?:no|without) auto$/.test(p)) S.auto=false; else if(/^(?:with )?auto$/.test(p)) S.auto=true;
+      else if(/^(?:no buckets?|one pile|all together|don't split|no piles)$/.test(p)) S.bucket=null; else if(PILE.test(p)&&FOC.test(p)) S.bucket='focus';
+      else if((m=/^(?:swap|change|replace|another|different)\s+(?:out\s+)?(?:the\s+|number\s+|#)?(\d{1,2}|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last)(?:st|nd|rd|th)?(?: one)?$/.exec(p))&&prev.top&&prev.top.length){ const i=/^\d/.test(m[1])?+m[1]-1:ORD[m[1]]; const id=prev.top[i<0?prev.top.length-1:i]; if(id==null) return null; S.ban.push(id); S.hold='all'; }
+      else if(S.n&&(m=/^(?:no|without|fewer|less|not|lose the|drop the)\s+(?:more\s+)?(.+)$/.exec(p))&&list(m[1]).length){ list(m[1]).forEach(x=>{ S.must=S.must.filter(y=>y.w!==x.w); if(!S.not.includes(x.w)) S.not.push(x.w); }); }
+      else if(S.n&&(m=/^(?:more|add|include|another|with|plus)\s+(.+)$/.exec(p))&&list(m[1]).length){ list(m[1]).forEach(x=>{ S.not=S.not.filter(w=>w!==x.w); const o=S.must.find(y=>y.w===x.w), base=Math.max(o?o.n:0,(prev.got||{})[x.w]||0); if(o) o.n=base+Math.max(1,x.n); else S.must.push({w:x.w,n:base+Math.max(1,x.n)}); }); }
+      else return null; did=true; } return did?S:null; }
+
+  // what a must-have word means here: a test over the photos, or null when only the picture can say
+  const FACE=it=>(it.faces||0)>0||it.people===true, WIDE=/^(?:wide|wide angle|landscapes?|scenery|views?|vistas?|establishing)$/, EDGE={opener:'first',opening:'first',start:'first',closer:'last',closing:'last',ending:'last',finale:'last',end:'last'};
+  function test(w,items,ctx){ const ws=w.split(' '); for(const x of ws) if(EDGE[x]){ const r=ws.filter(y=>y!==x).join(' '), T=r?test(r,items,ctx):()=>true; return T?Object.assign(it=>T(it),{edge:EDGE[x]}):null; }
+    if(WIDE.test(w)){ const F=items.map(x=>x.fl).filter(x=>x>0).sort((a,b)=>a-b), W=Math.max(28,Math.min(40,F[F.length>>2]||0)); /* no 24 in the bag: the widest quarter, to 40 mm */ return it=>(it.fl>0&&it.fl<=W)||(it.tags||[]).some(x=>/^(?:landscape|scenery|cityscape|horizon|skyline|mountain|desert|valley)$/.test(x)); } if(/^(?:close ?-?ups?|details?|macros?)$/.test(w)) return it=>(it.fl>=85||(it.tags||[]).some(x=>/^(?:close_up|closeup|macro|detail)$/.test(x)))&&!((it.faces||0)>1);
+    if(/^(?:people|faces?|friends|crew|everyone|everybody|humans?|persons?)$/.test(w)) return FACE; if(/^(?:groups?|group shots?)$/.test(w)) return it=>(it.faces||0)>=3; if(/^portraits?$/.test(w)) return it=>(it.faces||0)>0&&(it.faces||0)<=2;
+    const L=(ctx.found||{})[w]; if(L){ const at=new Map(L.map((id,i)=>[String(id),i])); return Object.assign(it=>at.has(String(it.id)),{rank:it=>1-(at.get(String(it.id))||0)/Math.max(1,L.length)}); }
+    try{ const P=LuminaAsk.parse(w+' ',ctx), sc=P.st.scope; if(!P.st.unknown.length&&sc.length&&(!P.st.verb||P.st.verb.k==='show')&&!P.st.sig) return it=>LuminaAsk.matches(it,sc,ctx); }catch(_){} return null; }
+  const want=(S,items,ctx)=>[...new Set(S.must.map(x=>x.w).concat(S.not))].filter(w=>!test(w,items,ctx));
+
+  // in focus / a little soft / focus missed / can't tell: the Mac's own verdict first, the frame's detail where there is none. "a little soft" is the weak one
+  // (the owner's 150 labels: focus missed holds at 0.80 / 0.91, soft does not), so a photo
+  // not measured yet goes by its preview's detail against the shoot's middle photo (it.det): real blur sits far under it (Death Valley, 204 photos: 2 to 3 where the middle is 120),
+  // a missed eye does not show there, so the line says how many went by preview
+  const SOFT=it=>it.subSharp!=null?it.subSharp<LuminaAsk.JUDGE.soft:it.det!=null?it.det<0.3:null;
+  function bucketOf(it){ if(it.focus==='behind'||(it.focus==null&&it.det!=null&&it.det<0.1)) return 2; const s=SOFT(it); if(it.focus==='on') return s?1:0; return s==null?3:s?1:it.focus==null?0:3; }
+  const BN=['in focus','a little soft','focus missed','can’t tell'];
+
+  function plan(S,items,ctx){ const N0=items.length, why={}, miss=[], got={}; let top=[];
+    const at=new Map(items.map((it,i)=>[it.id,i])), grp=it=>it.stack!=null?'s'+it.stack:it.alike!=null?'a'+it.alike:'i'+it.id;
+    if(S.n){ const ban=new Set(S.ban.map(String)), NT=S.not.map(w=>test(w,items,ctx)).filter(Boolean); let pool=items.filter(it=>!it.rmd&&it.mark!=='out'&&!(ctx.under&&ctx.under(it))&&!ban.has(String(it.id))&&!NT.some(f=>f(it)));
+      const q=it=>{ const b=bucketOf(it); return [1,0.45,-1,0.2][b]+(it.sharp!=null?it.sharp*0.4:0)+(it.kept?0.8:0)+(it.stars?it.stars*0.15:0)+(it.shut===true?-0.8:0)+(it.hi==='gone'?-0.3:0)+(it.retake?-0.3:0)+(it.lum!=null&&(it.lum<0.06||it.lum>0.94)?-0.4:0); };
+      const used=new Set(), n=Math.min(S.n,new Set(pool.map(grp)).size), take=(it,w)=>{ top.push(it); used.add(grp(it)); if(w) why[it.id]=w; }, free=it=>!used.has(grp(it)), prev=new Set((S.hold==='all'?S.top||[]:[]).map(String));
+      pool.forEach(it=>{ if(prev.has(String(it.id))&&free(it)) take(it,(S.why||{})[it.id]); });
+      // far from what is already in: in time (a share of the shoot per pick), in scene, in what the photo shows
+      const tg=it=>new Set((it.tags||[]).concat(FACE(it)?['·face']:[],it.fl?[it.fl<=28?'·wide':it.fl>=85?'·long':'·mid']:[])), TG=new Map(pool.map(it=>[it.id,tg(it)])), gap=Math.max(1,N0/Math.max(1,n));
+      const far=it=>{ if(!top.length) return 1; let d=9, s=0, row=0; for(const o of top){ d=Math.min(d,Math.abs(at.get(it.id)-at.get(o.id))/gap); if(it.row!=null&&o.row===it.row) row=1; const A=TG.get(it.id), B=TG.get(o.id)||tg(o); let k=0; A.forEach(x=>{ if(B.has(x)) k++; }); const u=A.size+B.size-k; s=Math.max(s,u?k/u:0); } return Math.min(1,d)*1.4+(row?0:0.5)+(1-s)*0.6; };
+      const best=(L,f)=>{ let b=null, v=-1e9; for(const it of L){ if(!free(it)) continue; const x=f(it); if(x>v){ v=x; b=it; } } return b; };
+      // one goes out to make room: the weakest of those no must-have needs, the one most like its neighbours first
+      const MT=S.must.map(M=>({M,T:test(M.w,items,ctx)})).filter(x=>x.T), drop=keep=>{ let b=-1, v=9e9; top.forEach((it,i)=>{ if(keep&&keep(it)) return; if(MT.some(({M,T})=>!T.edge&&T(it)&&top.filter(T).length<=M.n)||(why[it.id]&&MT.some(({M,T})=>T.edge&&why[it.id]===M.w))) return; const o=top; top=o.filter(x=>x!==it); const x=q(it)*0.8+far(it); top=o; if(x<v){ v=x; b=i; } }); if(b<0) return false; const it=top[b]; top=top.filter(x=>x!==it); used.delete(grp(it)); delete why[it.id]; return true; };
+      while(top.length>n) if(!drop()){ const it=top.pop(); used.delete(grp(it)); }
+      let lo=-1, hi=1e9; /* an opener opens, a closer closes: nothing of the set before or after it */ for(const M of S.must.slice().sort((a,b)=>{ const e=m=>{ const T=test(m.w,items,ctx); return T&&T.edge?0:1; }; return e(a)-e(b); })){ const T=test(M.w,items,ctx), L=T?pool.filter(T).filter(it=>at.get(it.id)>=lo&&at.get(it.id)<=hi):[]; if(!L.length){ miss.push(M.w); continue; } let have=top.filter(T).length; if(T.edge){ const was=top.find(it=>why[it.id]===M.w), edge=it=>{ if(T.edge==='first') lo=at.get(it.id); else hi=at.get(it.id); }; if(was){ edge(was); continue; } const m=Math.max(1,Math.ceil(pool.length/Math.max(4,n))), E=(T.edge==='first'?L.slice(0,m):L.slice(-m)), it=best(E,q); if(it&&(top.length<n||drop())){ take(it,M.w); edge(it); } continue; }
+        while(have<M.n){ const it=best(L,x=>q(x)+far(x)+(T.rank?T.rank(x):0)); if(!it||(top.length>=n&&!drop(T))) break; take(it,M.w); have++; } }
+      pool=pool.filter(it=>at.get(it.id)>=lo&&at.get(it.id)<=hi); if(S.cover&&!prev.size){ const m=Math.max(1,Math.ceil(pool.length*0.08)), ends=[pool.slice(0,m),pool.slice(-m)]; ends.forEach((E,i)=>{ if(top.length<n&&!top.some(it=>E.includes(it))){ const it=best(E,q); if(it) take(it,i?'the end':'the start'); } }); }
+      while(top.length<n){ const it=best(pool,x=>S.cover?q(x)*0.8+far(x):q(x)); if(!it) break; take(it); }
+      top.sort((a,b)=>at.get(a.id)-at.get(b.id)); S.must.forEach(M=>{ const T=test(M.w,items,ctx); if(T) got[M.w]=T.edge?top.filter(it=>why[it.id]===M.w).length:top.filter(T).length; }); ['people'].forEach(w=>{ if(!(w in got)) got[w]=top.filter(FACE).length; }); }
+    const T=new Set(top.map(it=>it.id)), rest=items.filter(it=>!T.has(it.id)), bands=[]; if(top.length) bands.push({name:'the '+top.length,ids:top.map(it=>it.id),one:true,loud:true});
+    if(S.bucket==='focus'){ const B=[[],[],[],[]]; rest.forEach(it=>B[bucketOf(it)].push(it.id)); B.forEach((ids,i)=>{ if(ids.length) bands.push({name:BN[i],ids,quiet:i===3}); }); } else if(top.length&&rest.length) bands.push({name:'the rest',ids:rest.map(it=>it.id)});
+    const byP=S.bucket?rest.filter(it=>it.focus==null&&it.det!=null).length:0, who=S.auto||S.K!=null||S.ev?(S.who==='top'?top:S.who==='rest'?rest:items).map(it=>it.id):[];
+    const say=[top.length?top.length+(S.cover?' across the shoot':' up top')+S.must.filter(M=>!miss.includes(M.w)).map(M=>' · '+M.w+(got[M.w]>1?' '+got[M.w]:'')).join(''):'',miss.length?'none seen: '+miss.join(', '):'',S.bucket?'the rest by focus'+(byP?byP===rest.length?' (from previews)':' ('+byP+' from previews)':''):'',S.K!=null||S.auto?(S.auto?'auto':'white balance')+(S.K!=null?' from '+S.K+' K':''):''].filter(Boolean).join(' · ');
+    return {top:top.map(it=>it.id),why,got,bands,miss,who,say}; }
+
+  // the look: the base kelvin, moved a little by the photo. st = the preview's means (LuminaCore.autoStats), shot = the camera's own kelvin.
+  // Daylight sits within 300 K of the base, half that with people in it (skin goes orange first). Lamp light (the camera set under 4300 K) takes the same step up
+  // from where the camera was, not the number itself: 6600 K under a 3000 K lamp is an orange picture.
+  function look(S,f,auto){ const L=Object.assign({},S.auto&&auto||{}), shot=f.shot||5500; if(S.ev) L.ev=Math.max(-5,Math.min(5,+(((L.ev||0)+S.ev)).toFixed(2)));
+    if(S.K!=null){ let k=S.K; if(shot<4300) k=shot*(S.K/5500); else if(f.st&&f.st.r>0&&f.st.b>0){ const d=Math.max(-300,Math.min(300,Math.log(f.st.b/f.st.r)*600)); k=S.K+(f.people?d*0.5-100:d); } L.wb=clampK(k); } return L; }
+  // what it heard, said while he types (no photos touched yet)
+  function hear(S){ return [S.n?S.n+(S.cover?' across the shoot':' up top'):'',S.must.map(m=>(m.n>1?m.n+' ':'')+m.w).join(', '),S.not.length?'no '+S.not.join(', '):'',S.bucket?'the rest by focus':'',S.auto||S.K!=null?(S.auto?'auto':'white balance')+(S.K!=null?' from '+S.K+' K':'')+(S.who==='rest'?' on the rest':S.who==='top'?' on the '+(S.n||'set'):''):'',S.ev?(S.ev>0?'+':'−')+Math.abs(S.ev).toFixed(2)+' brightness':''].filter(Boolean).join(' · '); }
+  return {read,want,plan,look,hear,bucketOf,BUCKETS:BN};
+})();
 g.LuminaAsk=LuminaAsk; if(typeof module!=='undefined'&&module.exports) module.exports=LuminaAsk;
 })(typeof window!=='undefined'?window:globalThis);

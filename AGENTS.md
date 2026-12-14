@@ -329,6 +329,11 @@ after: the gate is fast, the full checks run right after and revert what they br
   in, then `page_bytes.py`, `trust_check.py`, `web_suites.sh --fixtures` (the suites the change selects + the design fixtures;
   only reds not in `loop/baseline.json` refuse, ask-speed never), fast-forwards hot/dev and pushes. Red: one `land: REFUSED <why>`.
   Others waiting in line land with it through one gate (`land_batch.py`; a red batch runs each member alone through just its red suites, refuses the ones red alone and lands the rest through one more gate; halves only when no member is red alone).
+- **The gate runs what is new** (2026-12-14; `Scripts/gate_fresh.py`, `loop/gate/passed.json`): a suite that passed at an earlier commit
+  (a gate's, refused ones too, or verify's) is not run again while no file changed since reaches it, so landing again after a
+  refusal runs the fix's suites, not all of them. A suite red in `baseline.json` is left to verify. Design fixtures always run.
+  Six browsers at once on a quiet Mac. `python3 Scripts/gate_fresh.py skip` in a worktree says what would be left out.
+  Tests: `Tests/loop/gate_fresh_test.py`.
 - **Verify's turn** (2026-12-08): after 5 landings or 2 h with no verified tip, the next free slot is verify's and landings
   wait for it (`verify/turn.json`, 50 min at most, one turn an hour). A run that spans a sleep is void, a dead run's record is
   cleared, and an unfinished tip is tried again by the heartbeat (twice). A Skim page change selects `stills-preview` at the gate.

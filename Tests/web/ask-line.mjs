@@ -128,7 +128,7 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   ok(rk.length === 9 && rk.every((v, i) => i === 0 || rk[i - 1] >= v), 'the ids reach the canvas ranked, most detail first', rk);
   ok(same(cv.filter(x => x[0] !== 'arrange'), [['mode', 'pickOne'], ['lock', true]]), 'then pick one and lock through the canvas', cv);
   s = await st();
-  ok(!s.line && await L(() => document.activeElement === document.body || !document.activeElement || document.activeElement.tagName !== 'INPUT'), 'pick one closes the line: the grid has the keys', s);
+  ok(!s.line && await L(() => document.activeElement === document.body || !document.activeElement || document.activeElement.dataset.lumina !== 'ask'), 'pick one closes the line: the grid has the keys', s);
   await key('Meta+KeyZ', 300); cv = await L(() => __cv);
   ok(same(cv.slice(-2), [['reset'], ['mode', null]]), '⌘Z puts the grid back and leaves pick one', cv.slice(-2));
   // a canvas without these says so and changes nothing
