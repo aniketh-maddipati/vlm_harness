@@ -107,6 +107,9 @@ final class ImportShelf {
         return at
     }
 
+    /// The folder an iPhone on the cable is filling now (Debug builds: Tether iPhone).
+    var tether: String?
+
     private var ids: Set<String> { Set(sources.filter { $0.gone != true }.map(\.id)) }
 
     /// The page's list, in its order: what each is called, stored on and holds, AirDrops counted in. The phone's own tile is
@@ -118,7 +121,7 @@ final class ImportShelf {
             let now = sources.first { $0.id == s.id } ?? s
             return ["id": s.id, "name": s.name, "card": s.card, "there": at != nil, "kind": now.kind ?? (s.card ? "card" : "drive"), "volume": now.volume ?? "",
                     "photos": s.photos.map { $0 + a.count - clips } as Any? ?? NSNull(), "clips": s.clips.map { $0 + clips } as Any? ?? NSNull(), "new": a.filter(\.new).count,
-                    "facts": s.facts.map(Self.say) as Any? ?? NSNull()]
+                    "tether": s.id == tether, "facts": s.facts.map(Self.say) as Any? ?? NSNull(), "added": Int(s.added.timeIntervalSince1970 * 1000), "where": Self.whereIs(at?.path ?? s.path)]
         }
         let p = air.on(AirdropSort.phone, among: ids)
         if !p.isEmpty {
@@ -129,7 +132,27 @@ final class ImportShelf {
         return out
     }
 
-    private static func say(_ f: ImportFacts.Folder) -> [String: Any] { ["from": f.days.first as Any? ?? NSNull(), "to": f.days.last as Any? ?? NSNull(), "days": f.days.count, "cams": f.cams] }
+    /// The folder a source is in, the way a person says it: "~/Pictures", "T7/Shoots"; empty for a disk itself.
+    nonisolated static func whereIs(_ path: String) -> String {
+        var p = (path as NSString).deletingLastPathComponent.split(separator: "/").map(String.init)
+        if p.first == "Users", p.count > 1 { p.removeFirst(2); return (["~"] + p).joined(separator: "/") }
+        if p.first == "Volumes" { p.removeFirst() }
+        return p.joined(separator: "/")
+    }
+
+    /// The kinds of file on one side, each with its count: "ARW": 40, "DNG": 18.
+    nonisolated static func types(_ names: [String]) -> [String: Int] {
+        names.reduce(into: [:]) { let e = ($1 as NSString).pathExtension.uppercased(); if !e.isEmpty { $0[e, default: 0] += 1 } }
+    }
+
+    private static func say(_ s: ImportFacts.Span) -> [String: Any] { ["from": s.from, "to": s.to, "days": s.days.count, "list": Array(s.days.prefix(400))] }
+    private static func say(_ f: ImportFacts.Folder) -> [String: Any] {
+        var out = whole(f)
+        if let p = f.photos { out["p"] = say(p) }
+        if let v = f.clips { out["v"] = say(v) }
+        return out
+    }
+    private static func whole(_ f: ImportFacts.Folder) -> [String: Any] { ["from": f.days.first as Any? ?? NSNull(), "to": f.days.last as Any? ?? NSNull(), "days": f.days.count, "cams": f.cams] }
 
     /// A folder picked, dropped or on a card. One that is on the page already answers with the source it is.
     func add(_ url: URL, name: String? = nil, card: Bool) -> String? {
@@ -195,6 +218,7 @@ final class ImportShelf {
         return ["photos": l.photos.count + photos.count, "clips": l.clips.count + clips.count,
                 "pics": mix(Self.sample(l.photos, 24, first: lead), photos), "vids": mix(Self.sample(l.clips, 12, first: lead), clips),
                 "lead": lead as Any? ?? NSNull(), "new": a.filter(\.new).count,
+                "types": ["photos": Self.types(l.photos + photos.map(\.name)), "video": Self.types(l.clips + clips.map(\.name))],
                 "air": Dictionary(a.prefix(64).map { (Self.drop + $0.name, ["new": $0.new, "maybe": $0.maybe] as [String: Any]) }, uniquingKeysWith: { x, _ in x })]
     }
 
@@ -207,7 +231,7 @@ final class ImportShelf {
     private func read(_ id: String) async -> ImportFacts.Folder? {
         if looks[id] == nil { _ = await look(id) }
         guard let l = looks[id], l.why == nil, let root = url(id), let s = sources.first(where: { $0.id == id }) else { return sources.first { $0.id == id }?.facts }
-        let of = "\(l.photos.count):\(l.clips.count):" + String(SetsFileOps.sha256(Data((l.photos + l.clips).sorted().joined(separator: "\n").utf8)).prefix(12))
+        let of = "2:\(l.photos.count):\(l.clips.count):" + String(SetsFileOps.sha256(Data((l.photos + l.clips).sorted().joined(separator: "\n").utf8)).prefix(12))
         if let f = s.facts, f.of == of { return f }
         if let t = reading[id] { return await t.value }
         let task = Task.detached(priority: .utility) { () -> ImportFacts.Folder? in
@@ -216,7 +240,7 @@ final class ImportShelf {
             let v = await ImportFacts.survey(count: V.count, reads: ImportFacts.clipReads) { i in await ImportFacts.clip(root.appendingPathComponent(V[i])) }
             guard !Task.isCancelled else { return nil }
             let cams = p.cams.merging(v.cams, uniquingKeysWith: +).sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map(\.key)
-            return ImportFacts.Folder(days: p.days.union(v.days).sorted(), cams: cams, of: of)
+            return ImportFacts.Folder(days: p.days.union(v.days).sorted(), cams: cams, of: of, photos: .init(p.days, p.times), clips: .init(v.days, v.times))
         }
         reading[id] = task
         let f = await task.value

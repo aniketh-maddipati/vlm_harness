@@ -51,6 +51,17 @@ final class ImportShelfTests: XCTestCase {
         XCTAssertEqual((again?["pics"] as? [String])?.first, "DSC2.ARW", "the picture put first stays first")
     }
 
+    func testWhereAFolderIsWhatItHoldsAndWhenIsSaidInFewWords() {
+        XCTAssertEqual(ImportShelf.whereIs("/Users/someone/Pictures/Kyoto"), "~/Pictures")
+        XCTAssertEqual(ImportShelf.whereIs("/Users/someone/Kyoto"), "~")
+        XCTAssertEqual(ImportShelf.whereIs("/Volumes/T7/Shoots/Kyoto"), "T7/Shoots")
+        XCTAssertEqual(ImportShelf.whereIs("/Volumes/T7"), "", "a disk itself")
+        XCTAssertEqual(ImportShelf.types(["a/1.ARW", "a/2.arw", "3.dng", "noext"]), ["ARW": 2, "DNG": 1])
+        XCTAssertEqual(ImportFacts.minute("2026:11:29 18:12:44"), "2026-11-29T18:12")
+        XCTAssertNil(ImportFacts.minute("2026:11:29 25:12:44")); XCTAssertNil(ImportFacts.minute(nil))
+        XCTAssertNil(ImportFacts.Span([], []))
+    }
+
     func testADiskThatIsOutKeepsItsPlaceAndComesBack() async throws {
         let s = shelf(), id = try XCTUnwrap(s.add(at("Kyoto"), card: true))
         _ = s.add(at("Car cam"), card: false)

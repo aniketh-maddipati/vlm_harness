@@ -25,10 +25,22 @@ nonisolated struct PhoneTether: Sendable {
     /// over when a shoot folder is open).
     enum Destination: Equatable { case folder(URL), wait(String) }
 
-    static func destination(shoot: URL?, onCard: Bool) -> Destination {
-        guard let shoot else { return .wait("Open a shoot and iPhone shots come into it.") }
+    /// With no shoot open (Import), the shots of a day go into a dated folder of their own inside `into`, the folder chosen for
+    /// them: `iPhone 2026-12-14/iPhone/`, which opens as a shoot like any other.
+    static func destination(shoot: URL?, onCard: Bool, into: URL? = nil, intoOnCard: Bool = false, shot: Date? = nil, zone: TimeZone = .current) -> Destination {
+        guard let shoot else {
+            guard let into, !intoOnCard else { return .wait("Choose a folder for iPhone shots. Until then they wait on the phone.") }
+            return .folder(into.appendingPathComponent(dayFolder(shot ?? Date(), zone: zone), isDirectory: true).appendingPathComponent(folderName, isDirectory: true))
+        }
         if onCard { return .wait("This shoot is on the card. Lumina never writes there, so iPhone shots wait on the phone.") }
         return .folder(shoot.appendingPathComponent(folderName, isDirectory: true))
+    }
+
+    /// The folder of one day's shots, by the phone's clock where the Mac is: "iPhone 2026-12-14".
+    static func dayFolder(_ day: Date, zone: TimeZone = .current) -> String {
+        var c = Calendar(identifier: .gregorian); c.timeZone = zone
+        let d = c.dateComponents([.year, .month, .day], from: day)
+        return String(format: "iPhone %04d-%02d-%02d", d.year ?? 0, d.month ?? 0, d.day ?? 0)
     }
 
     /// A downloaded file is whole when it has the size the phone gave and starts like its kind

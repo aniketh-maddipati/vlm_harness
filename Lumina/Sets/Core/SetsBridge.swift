@@ -604,6 +604,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var shelfAsked: [String]?
     private var shelfVideo: Set<String> = []
     private var shelfVideoAir: Set<String> = []
+    /// The clip clicked on Import: Video opens with it up (`SetsWindowController` hands it over once).
+    var videoAt: String?
     /// Whether Video still has the clips it was opened with (the window knows).
     var videoHeld: (() -> Bool)?
 
@@ -702,6 +704,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let ids = body["ids"] as? [String] ?? []
             var urls = shelf.sources.filter { ids.contains($0.id) }.sorted { $0.added < $1.added }.compactMap { shelf.url($0.id) }
             if body["video"] as? Bool == true {
+                videoAt = body["at"] as? String
                 let drops = shelf.arrivals(ids, clips: true)
                 if ids == [AirdropSort.phone] { urls = [] }
                 urls += drops.compactMap { shelf.air.url($0) }
@@ -1954,9 +1957,11 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // Tether iPhone (Debug builds only; PhoneTether, PhoneTetherDevice): on, off, or with `on: null` the state,
             // which also brings the tether back after a relaunch when it was left on (`pick/tether.json`). While on, an
             // iPhone on the USB cable is watched; each shot it adds is copied (verified) into the open shoot's folder,
-            // under iPhone/, and named to the page to join the shoot. Nothing on the phone is written or deleted.
+            // under iPhone/, and named to the page to join the shoot; with no shoot open into a dated folder in the one chosen
+            // for them (`choose: true` is its panel), which goes on Import. Nothing on the phone is written or deleted.
             guard SetsPage.current != .skim else { return (nil, "not served") }
             let want = body["on"] as? Bool
+            if body["choose"] as? Bool == true { await phoneTetherChoose(); return (phoneTetherState(), nil) }
             if want == true || (want == nil && phoneTetherStore.on && !phoneTetherDevice.running) { phoneTetherOn() }
             else if want == false { phoneTetherOff() }
             else { phoneTetherShootOpened() }               // plumbing asks after each read: what waited comes over
@@ -2581,10 +2586,16 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// The switch, kept across launches in `pick/tether.json`.
     private struct PhoneTetherStore {
         let file: URL
-        var on: Bool { ((try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })?["on"] as? Bool == true }
-        func set(_ on: Bool) {
+        private var all: [String: Any] { (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:] }
+        var on: Bool { all["on"] as? Bool == true }
+        /// The folder chosen for the shots that come while no shoot is open (a security-scoped bookmark).
+        var into: Data? { (all["into"] as? String).flatMap { Data(base64Encoded: $0) } }
+        func set(_ on: Bool) { put("on", on) }
+        func setInto(_ bookmark: Data) { put("into", bookmark.base64EncodedString()) }
+        private func put(_ key: String, _ value: Any) {
+            var a = all; a[key] = value
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? JSONSerialization.data(withJSONObject: ["on": on]).write(to: file, options: .atomic)
+            try? JSONSerialization.data(withJSONObject: a).write(to: file, options: .atomic)
         }
     }
     private var phoneTetherStore: PhoneTetherStore { PhoneTetherStore(file: supportDir.appendingPathComponent("pick", isDirectory: true).appendingPathComponent("tether.json")) }
@@ -2594,11 +2605,37 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var phoneTether = PhoneTether()
     private var phoneTetherBusy = false
     private var phoneTetherWhy: String?
+    private var phoneTetherResolved: (bookmark: Data, url: URL)?
+
+    /// Where shots go while no shoot is open: the folder chosen for them, else Handoff's Save to; nil until one is chosen.
+    private func phoneTetherInto() -> URL? {
+        guard let bm = phoneTetherStore.into else { return pickSaveToFolder() }
+        if let r = phoneTetherResolved, r.bookmark == bm { return FileManager.default.fileExists(atPath: r.url.path) ? r.url : nil }
+        var stale = false
+        guard let u = try? URL(resolvingBookmarkData: bm, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale), FileManager.default.fileExists(atPath: u.path) else { return nil }
+        if skimOpenPlaces[u.path] == nil, u.startAccessingSecurityScopedResource() { skimOpenPlaces[u.path] = u }
+        phoneTetherResolved = (bm, u)
+        return u
+    }
+
+    /// The folder panel for them; a card is refused in the panel's own words and the panel asks again.
+    private func phoneTetherChoose() async {
+        var refusal: String?
+        while let p = await chooser.chooseDestination(label: "phone-tether", suggested: phoneTetherInto(), refusal: refusal) {
+            if SetsFileOps.isCard(p) { refusal = Self.skimCardRefusal; continue }
+            if let bm = try? p.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) { phoneTetherStore.setInto(bm); phoneTetherResolved = nil }
+            break
+        }
+        phoneTetherShootOpened()
+    }
+
+    private func phoneTetherShoot() -> URL? { lastOpened.flatMap { ingest.root(named: $0.lastPathComponent) != nil ? $0 : nil } }
 
     private func phoneTetherState() -> [String: Any] {
         let d = phoneTetherDevice
         return ["on": d.running, "device": d.deviceName ?? NSNull(), "ready": d.ready, "line": phoneTether.line(device: d.deviceName),
                 "arrived": phoneTether.arrived.count, "waiting": phoneTether.queued.count, "failed": phoneTether.failed.count,
+                "needs": d.running && phoneTetherShoot() == nil && phoneTetherInto() == nil,
                 "lastSec": phoneTether.lastSeconds ?? NSNull(), "medianSec": phoneTether.medianSeconds ?? NSNull(),
                 "why": (d.running ? (d.why ?? phoneTetherWhy) : nil) ?? NSNull()]
     }
@@ -2633,12 +2670,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         guard !phoneTetherBusy, phoneTetherDevice.ready, !phoneTether.queued.isEmpty else { return }
         phoneTetherBusy = true
         Task { @MainActor in
-            var landed: [(rel: String, size: Int)] = []
+            var landed: [(rel: String, size: Int)] = [], landedIn: URL?
             while let it = phoneTether.next() {
-                let shoot = lastOpened.flatMap { ingest.root(named: $0.lastPathComponent) != nil ? $0 : nil }
-                guard case .folder(let dest) = PhoneTether.destination(shoot: shoot, onCard: shoot.map(SetsFileOps.isCard) ?? false), let shoot else {
+                let shoot = phoneTetherShoot(), into = shoot == nil ? phoneTetherInto() : nil
+                let to = PhoneTether.destination(shoot: shoot, onCard: shoot.map(SetsFileOps.isCard) ?? false, into: into, intoOnCard: into.map(SetsFileOps.isCard) ?? false, shot: it.shot)
+                guard case .folder(let dest) = to else {
                     phoneTether.putBack(it)
-                    if case .wait(let why) = PhoneTether.destination(shoot: shoot, onCard: shoot.map(SetsFileOps.isCard) ?? false) { phoneTetherWhy = why }
+                    if case .wait(let why) = to { phoneTetherWhy = why }
                     break
                 }
                 phoneTetherWhy = nil
@@ -2666,8 +2704,12 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 switch outcome {
                 case .success(let url):
                     phoneTether.landed(it, at: Date())
-                    let rel = shoot.lastPathComponent + "/" + PhoneTether.folderName + "/" + url.lastPathComponent
-                    if !landed.contains(where: { $0.rel == rel }) { landed.append((rel, Int(size))) }
+                    if let shoot {
+                        let rel = shoot.lastPathComponent + "/" + PhoneTether.folderName + "/" + url.lastPathComponent
+                        if shoot != landedIn { landed = []; landedIn = shoot }
+                        if !landed.contains(where: { $0.rel == rel }) { landed.append((rel, Int(size))) }
+                    }
+                    phoneTetherShelve(dest.deletingLastPathComponent())
                     LuminaLog.app.notice("phone tether: copied, shutter → shoot \(self.phoneTether.lastSeconds ?? -1, privacy: .public) s")
                 case .failure(let e):
                     LuminaLog.app.error("phone tether: copy failed: \(String(describing: e), privacy: .public)")
@@ -2677,7 +2719,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             phoneTetherBusy = false
             phoneTetherSay()
-            if !landed.isEmpty, let shoot = lastOpened {
+            if !landed.isEmpty, let shoot = landedIn, shoot == phoneTetherShoot() {
                 var l = SetsIngest.Listing(name: shoot.lastPathComponent)
                 l.files = landed
                 var d = l.dictionary
@@ -2689,6 +2731,13 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             if !phoneTether.queued.isEmpty, phoneTetherWhy == nil { phoneTetherPump() }
         }
+    }
+
+    /// The folder the phone's shots went into is one of Import's, and its square says what came.
+    private func phoneTetherShelve(_ folder: URL) {
+        guard let id = shelve(folder) else { return }
+        shelf.tether = id
+        push("window.__lumina && __lumina.shelfChanged && __lumina.shelfChanged()")
     }
 
     /// A shoot was opened: what waited on the phone for one comes over now.

@@ -1,6 +1,6 @@
 // One Import for photos and video (owner 2026-12-11: "we should have one import … then intelligently separate video from photo.
 // dont cache unless i start working on either"). Photos' Open is the page for both: a folder of photos opens here, a folder of
-// clips goes to Video, and one with both shows two doors with nothing read until one is chosen. Video's Import step comes here.
+// clips goes to Video, and one with both shows two doors with nothing read until one is chosen. Video has none.
 // The window's half is SetsWindowController (sideClips, importPage); this is the pages' half against a Node stand-in.
 //   node Tests/web/one-import.mjs          (SHOTS=<dir> saves screenshots)
 import fs from 'fs';
@@ -94,15 +94,16 @@ await fresh(); bridge.asked = 1; const h0 = bridge.handle.bind(bridge); bridge.h
 go('Both'); await page.waitForFunction(() => (__l().real || []).length === 12, null, { timeout: 20000 });
 ok(!bridge.sides.length, 'photos that waited, or a recent: no second question'); bridge.handle = h0;
 
-// Video's half
+// Video's half: no Import of its own (owner 2026-12-14: "make this the universal import"). With nothing open it goes there by itself.
 await page.setViewportSize({ width: 1280, height: 800 });
-await page.goto(ORIGIN + '/' + encodeURIComponent('Lumina Skim v3.dc.html')); await page.waitForSelector('[data-lumina="to-import"]', { timeout: 30000 }); await wait(300);
+await page.goto(ORIGIN + '/' + encodeURIComponent('Lumina Skim v3.dc.html')); await page.waitForFunction(() => window.luminaSkimOpen && document.querySelector('[data-lumina="open-col"]'), null, { timeout: 30000 }); await wait(300);
 const seen = await L(() => ['open-head', 'drop', 'report', 'resume', 'included', 'to-import'].filter(k => { const e = document.querySelector(`[data-lumina="${k}"]`); return e && e.offsetParent; }));
-ok(seen.join() === 'to-import', 'Video has no Import of its own, only the way to the one there is', seen); await shot('video-empty');
+ok(!seen.length, 'Video shows no import screen of its own', seen); await shot('video-empty');
+const [fc] = await Promise.all([page.waitForEvent('filechooser', { timeout: 5000 }), L(() => window.luminaSkimOpen())]);
+ok(!!fc && !await L(() => window.__went), 'what Import hands over is asked for through the page\'s own input, before it would leave');
 await page.keyboard.press('Meta+1'); await page.keyboard.press('Meta+o'); await wait(200);
 ok(await L(() => (window.__went || []).join()) === 'import,import+ask', '⌘1 and ⌘O in Video go to Import', await L(() => window.__went));
-const [fc] = await Promise.all([page.waitForEvent('filechooser', { timeout: 5000 }), L(() => window.luminaSkimOpen())]);
-ok(!!fc, 'what Import hands over is asked for through the page\'s own input');
+await L(() => { window.__went = []; }); await page.waitForFunction(() => (window.__went || []).length, null, { timeout: 9000 }).catch(() => {}); ok(await L(() => __went.join()) === 'import', 'left with nothing in it, the window goes to Import', await L(() => window.__went));
 ok(A.errors.length === 0, 'no page errors', A.errors.slice(0, 2));
 await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });
 console.log(fails.length ? `${fails.length} FAILED` : 'all passed'); process.exit(fails.length ? 1 : 0);

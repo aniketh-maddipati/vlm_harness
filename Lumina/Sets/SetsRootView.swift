@@ -435,6 +435,31 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         }
     }
 
+    /// The clip clicked on Import, up in the Viewer. The picture of Import, the clip large on it, stays over the window until
+    /// the page has it (`luminaSkimAt`: 'wait', then 'done'), then fades: nothing slides or blinks between the two.
+    private func showSkimClip(_ rel: String, tries: Int, asked: Bool = false) {
+        guard let webView, SetsPage.current == .skim else { return }
+        let arg = asked ? "" : "\(Self.json([rel]))[0]"
+        webView.evaluateJavaScript("window.luminaSkimAt ? luminaSkimAt(\(arg)) : 'none'") { [weak self] r, _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let s = r as? String
+                guard s == "done" || tries >= Self.skimHookTries else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { self.showSkimClip(rel, tries: tries + 1, asked: asked || s == "wait") } }
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in MainActor.assumeIsolated { self?.fadeSlide() } }
+            }
+        }
+    }
+
+    private func fadeSlide() {
+        guard let picture = slideCurtain else { return }
+        slideCurtain = nil
+        slideToken += 1
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0.16; picture.animator().alphaValue = 0 }, completionHandler: { picture.removeFromSuperview() })
+    }
+
     private func leavePage(for page: SetsPage) {
         guard let webView else { return }
         if SetsPage.current == .skim {
@@ -748,8 +773,10 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         if SetsPage.isIngest, SetsPage.current == .skim, !bridge.ingestRoots.isEmpty { resumeIngest(tries: 0); return }
         #endif
         if skimRestoring { skimRestoring = false; raiseSkimCurtain(nil) }
+        let at = SetsPage.current == .skim ? bridge.videoAt : nil
+        if let at { bridge.videoAt = nil; showSkimClip(at, tries: 0) }
         // Video with nothing to put back: its page slides in once it has drawn (it mounts a moment after the load).
-        if SetsPage.current == .skim, slideCurtain != nil {
+        if SetsPage.current == .skim, slideCurtain != nil, at == nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in MainActor.assumeIsolated { self?.lowerSlide() } }
         }
         if SetsPage.current == .skim, skimCurtain == nil, skimKept == nil {

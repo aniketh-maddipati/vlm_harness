@@ -45,6 +45,24 @@ final class PhoneTetherTests: XCTestCase {
         guard case .wait = PhoneTether.destination(shoot: nil, onCard: false) else { return XCTFail("no shoot: the shots wait") }
     }
 
+    func testWithNoShootOpenADaysShotsGoIntoADatedFolderInTheOneChosen() throws {
+        let into = tmp.appendingPathComponent("Photos", isDirectory: true), utc = try XCTUnwrap(TimeZone(identifier: "UTC")), tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let late = Date(timeIntervalSince1970: 1_797_289_200)   // 2026-12-14 23:00 UTC, the 15th in Tokyo
+        XCTAssertEqual(PhoneTether.destination(shoot: nil, onCard: false, into: into, shot: late, zone: utc), .folder(into.appendingPathComponent("iPhone 2026-12-14/iPhone", isDirectory: true)))
+        XCTAssertEqual(PhoneTether.dayFolder(late, zone: tokyo), "iPhone 2026-12-15")
+        guard case .wait = PhoneTether.destination(shoot: nil, onCard: false, into: into, intoOnCard: true, shot: late) else { return XCTFail("a card is never written") }
+        let shoot = tmp.appendingPathComponent("Wedding", isDirectory: true)
+        XCTAssertEqual(PhoneTether.destination(shoot: shoot, onCard: false, into: into, shot: late), .folder(shoot.appendingPathComponent("iPhone", isDirectory: true)), "an open shoot comes first")
+        guard case .wait = PhoneTether.destination(shoot: shoot, onCard: true, into: into, shot: late) else { return XCTFail("a shoot on a card: they wait, as before") }
+    }
+
+    func testTheDatedFolderOpensAsAShootOnImport() throws {
+        let day = tmp.appendingPathComponent("iPhone 2026-12-14", isDirectory: true), f = day.appendingPathComponent("iPhone", isDirectory: true)
+        try FileManager.default.createDirectory(at: f, withIntermediateDirectories: true)
+        try Data([0xFF, 0xD8, 0xFF, 0xE0]).write(to: f.appendingPathComponent("IMG_0001.JPG"))
+        XCTAssertEqual(ImportShelf.survey(day).photos, ["iPhone/IMG_0001.JPG"])
+    }
+
     func testEachNewFileIsTakenOnceInTheOrderItCame() {
         var t = PhoneTether()
         let a = PhoneTether.Item(key: "a", name: "IMG_1.JPG", size: 10, shot: Date(timeIntervalSince1970: 100))

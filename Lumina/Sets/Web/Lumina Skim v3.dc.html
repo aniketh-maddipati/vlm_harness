@@ -125,9 +125,9 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
 [data-pic]:fullscreen{width:100vw!important;height:100vh;box-sizing:border-box;padding:24px 32px;justify-content:center;background:#161514;opacity:1!important}
 [data-pic]:fullscreen>*{width:min(100%,calc((100vh - 150px) * 16 / 9))!important;align-self:center}
 [data-lumina="open-col"][data-shared="0"]>[data-lumina="to-import"]{display:none}
-[data-lumina="open-col"]:is([data-shared="1"],[data-shared="busy"]){min-height:100%;justify-content:center;align-items:center}
-[data-lumina="open-col"]:is([data-shared="1"],[data-shared="busy"])>*:not([data-lumina="imp-msg"]):not([data-lumina="too-big"]):not([data-lumina="to-import"]){display:none!important}
-[data-lumina="open-col"][data-shared="busy"]>[data-lumina="to-import"]{display:none}
+[data-lumina="open-col"]:is([data-shared="1"],[data-shared="busy"],[data-shared="idle"]){min-height:100%;justify-content:center;align-items:center}
+[data-lumina="open-col"]:is([data-shared="1"],[data-shared="busy"],[data-shared="idle"])>*:not([data-lumina="imp-msg"]):not([data-lumina="too-big"]):not([data-lumina="to-import"]){display:none!important}
+[data-lumina="open-col"]:is([data-shared="busy"],[data-shared="idle"])>[data-lumina="to-import"]{display:none}
 @keyframes breathe{0%,100%{opacity:0.4}50%{opacity:0.9}}
 @keyframes press{0%{transform:scale(1)}40%{transform:scale(0.93);background:rgba(255,210,122,0.4)}100%{transform:scale(1)}}
 @keyframes cutIn{from{transform:translateX(60px);opacity:0}to{transform:none;opacity:1}}
@@ -1788,7 +1788,7 @@ class Component extends DCLogic {
   // as SVG before the page renders and log errors (the slider's markup is Edit v23's, with these three names moved; skim-grade-browser).
   svgSync() { if (typeof document === 'undefined') return; for (const el of document.querySelectorAll('[data-svgd],[data-svgx],[data-svgw]')) for (const [k, a] of [['svgd', 'd'], ['svgx', 'x'], ['svgw', 'width']]) {
     const v = el.getAttribute('data-' + k); if (v == null) continue; if (!v) { if (el.hasAttribute(a)) el.removeAttribute(a); } else if (el.getAttribute(a) !== v) el.setAttribute(a, v); } }
-  componentDidMount() { this.svgSync(); this.glideAll();
+  componentDidMount() { this._bornAt = performance.now(); this.homeShared(); this.svgSync(); this.glideAll();
     if (/[?&]full=1\b/.test(location.search)) document.documentElement.setAttribute('data-full', '');
     this.load(); this.askLoad();
     this._kd = e => this.kd(e); this._ku = e => this.ku(e); this._mm = e => this.mm(e); this._mu = e => this.mu(e); this._wh = e => this.wheel(e); this._bl = () => { this.panS = null; this.evUp(); this.setState({held:null}); };
@@ -1819,7 +1819,9 @@ class Component extends DCLogic {
     this._ur = e => this.noteErr('unhandled: ' + (e && e.reason && e.reason.message || (e && e.reason) || '?'), ''); window.addEventListener('unhandledrejection', this._ur);
     window.luminaSkimReport = {text:() => Component.reportText(this.reportInfo()), save:() => this.reportSave()};
     window.luminaSkimAirdrop = {arrived:n => this.adArrived(n), changed:r => { this.ad = {...(this.ad || {}), on:!!(r && r.on), folder:(r && r.folder) || null, busy:false}; this.setState(s => ({tick:(s.tick || 0) + 1})); }, state:() => ({...(this.ad || {})})}; this.adRead();
-    window.luminaSkimOpen = () => { if (!this.fileEl) return 'wait'; this.kept = null; if (this.state.resume) this.setState({resume:null}); this.fileEl.click(); return true; };
+    // A clip clicked on Import (the one Import, Photos' page): it opens in the Viewer as soon as it is in the list. 'done' once drawn.
+    window.luminaSkimAt = rel => { if (rel != null) { this._want = String(rel); this._wantT = performance.now(); this.wantClip(); } return this._want ? 'wait' : 'done'; };
+    window.luminaSkimOpen = () => { if (!this.fileEl) return 'wait'; this.kept = null; this.given = this.shared(); if (this.state.resume) this.setState({resume:null}); this.fileEl.click(); return true; };
     window.luminaSkimKeep = {take:() => this.keepTake(), resume:() => { if (!this.state.resume) return false; this.resumeGo(); return true; }, reopen:kept => this.keepReopen(kept), offer:kept => this.keepOffer(kept), state:() => this.keepAt || 'idle',
       // before a reload or a quit (the app awaits it, then takes): the posters still waiting for their batch are saved now
       flush:() => { clearTimeout(this.covT); return Promise.race([this.coverFlush(), new Promise(r => setTimeout(r, 600))]).then(() => true, () => false); }};
@@ -1940,7 +1942,10 @@ class Component extends DCLogic {
   navGrid = () => this.furl();
   navPrev = () => this.takeStep(-1);
   navNext = () => this.takeStep(1);
-  componentDidUpdate(pp, ps) { this.svgSync(); this.glideAll(); this.atSync();
+  wantClip() { const w = this._want, C = this.d && !this.d.__sample && this.d.clips; if (!w || this._wantOn || !C || !C.length || !this.byId) return; const rel = c => String((c._file && ((this.rel && this.rel.get(c._file)) || c._file.webkitRelativePath)) || c.name || ''), n = w.split('/').pop();
+    const c = C.find(c => rel(c) === w || rel(c).endsWith('/' + w)) || C.find(c => c.name === n); if (!c || !this.byId[c.id]) { if (performance.now() - this._wantT > 20000) this._want = null; return; }
+    this._wantOn = true; this.setState({step:'skim', lv:2, cur:c.id, fx:0, sel:[], box:null, skim:null}, () => requestAnimationFrame(() => requestAnimationFrame(() => { this._want = null; this._wantOn = false; }))); }
+  componentDidUpdate(pp, ps) { if (this._want) this.wantClip(); this.homeShared(); this.svgSync(); this.glideAll(); this.atSync();
     // the Viewer opens: whether this Mac outlines is asked now (the Mac loads its model on that question), not at the first O
     { const was = this.lvWas; this.lvWas = this.state.lv; if (this.state.lv >= 2 && !(was >= 2) && this.prState === undefined && this.prApi()) this.prCheck(); }
     this.gsTilesSoon(); this.settleSoon();
@@ -8124,6 +8129,10 @@ class Component extends DCLogic {
   // One Import for photos and video (the Lumina app, `luminaSwitch.shared`; owner 2026-12-11): it is Photos' Open, so this page's
   // Import step goes there. What is left of its own is a line while the clips Import handed over are listed, and its questions.
   shared() { try { return !!(window.luminaSwitch && window.luminaSwitch.shared); } catch (x) { return false; } }
+  // There is one Import, and it is not here (owner 2026-12-14: "make this the universal import"): Video with nothing in it goes
+  // there by itself. On arrival it waits for the clips Import is handing over; a message (nothing could be read) stays, with the way back.
+  homeShared() { if (this._hs) return; const idle = () => this.shared() && this.state.step === 'import' && !this.hasShoot() && !this.state.impMsg && !this.state.big && this.keepAt !== 'opening' && !this._dead; if (!idle()) return;
+    this._hs = setTimeout(() => { this._hs = 0; if (idle()) this.goShared(); }, Math.max(120, (this._bornAt || 0) + 6000 - performance.now())); }
   goShared = ask => { if (!this.shared()) return false; window.luminaSwitch.go('import', ask === true); return true; };
   sideGo(id) { if (id === 'video' || !window.luminaSwitch || this.state.sideTo) return; this.setState({sideTo: id}); clearTimeout(this._sideT); this._sideT = setTimeout(() => { try { window.luminaSwitch.go(id); } catch (x) {} setTimeout(() => { if (!this._dead) this.setState({sideTo: null}); }, 1500); }, 180); }
   keepTake(any) {
@@ -9535,6 +9544,7 @@ class Component extends DCLogic {
   async importFiles(files, cap, walked, pre) {
     const rel = f => (this.rel && this.rel.get(f)) || f.webkitRelativePath || f.name;
     let vids = pre ? pre.vids : files.filter(f => Component.isClip(f));
+    const given = !pre && this.given; if (!pre) this.given = false;   // chosen on the one Import: not asked about again here
     if (!pre) {
       // Resume in Safari (LOCAL-CHANGES 276): from whatever folder was chosen (the shoot's, or one above it), only the clips the
       // kept shoot had; a folder with none of them opens as it is.
@@ -9570,7 +9580,7 @@ class Component extends DCLogic {
         if (this.mixAsk(items, sel => again(sel.map(x => vids[x.i]), sel.map(x => metas[x.i])), false, {force:true, missing:kept.missing})) return; }
       if (kept && kept.at.length < vids.length) return again(kept.vids, kept.metas);
       // clips from several folders or days far apart: Open shows them first, and only what is ticked goes in
-      if (!this.kept) { const lives = Component.liveSet(files, rel), items = vids.map((f, i) => ({i, name:f.name, path:rel(f), t:metas[i].t || this.iso(f.lastModified), bytes:f.size, live:/\.mov$/i.test(f.name) && lives.has(rel(f).replace(/\.\w+$/, '').toUpperCase())}));
+      if (!this.kept && !given) { const lives = Component.liveSet(files, rel), items = vids.map((f, i) => ({i, name:f.name, path:rel(f), t:metas[i].t || this.iso(f.lastModified), bytes:f.size, live:/\.mov$/i.test(f.name) && lives.has(rel(f).replace(/\.\w+$/, '').toUpperCase())}));
         if (this.mixAsk(items, sel => again(sel.map(x => vids[x.i]), sel.map(x => metas[x.i])))) return; }
     }
     const tM = performance.now(), from = {file:0, sidecar:0, none:0}, thm = Component.camThumbs(files, rel);
@@ -12720,7 +12730,7 @@ void main() {
     const picked = has && (markN.keep || 0) + (markN.maybe || 0) > 0;
     const exBare = Component.bare && has && st.step === 'skim';
     const v = {dockExOn:picked || exBare, dockEx:() => { if (picked) this.setStep('export'); }, dockExN:picked ? this.plural(markN.keep + markN.maybe, 'clip') : '', dockExNo:picked ? 'false' : 'true',
-      dockExT:Component.bare ? 'Export…' : 'Export', dockExBg:picked ? '#FFD27A' : 'rgba(239,236,230,0.08)', dockExFg:picked ? '#1E1D1B' : '#9A958D', dockExCur:picked ? 'pointer' : 'default', isSkim:st.step === 'skim', isReel:st.step === 'reel' && has, isImport:st.step === 'import', impShared:!this.shared() ? '0' : (st.impMsg && st.impMsg === st.impBusyT) || st.big || this.keepAt === 'opening' ? 'busy' : '1', goShared:() => this.goShared(), isExport:st.step === 'export' && has, hasShoot:has, stX:si * stW, stW,
+      dockExT:Component.bare ? 'Export…' : 'Export', dockExBg:picked ? '#FFD27A' : 'rgba(239,236,230,0.08)', dockExFg:picked ? '#1E1D1B' : '#9A958D', dockExCur:picked ? 'pointer' : 'default', isSkim:st.step === 'skim', isReel:st.step === 'reel' && has, isImport:st.step === 'import', impShared:!this.shared() ? '0' : (st.impMsg && st.impMsg === st.impBusyT) || st.big || this.keepAt === 'opening' ? 'busy' : st.impMsg ? '1' : 'idle', goShared:() => this.goShared(), isExport:st.step === 'export' && has, hasShoot:has, stX:si * stW, stW,
       // Export is gold (LOCAL-CHANGES 279): the step the work goes to stands out once a clip is selected or a maybe (marks kept from before count)
       stepTabs:steps.map((s, i) => { const ex = s[0] === 'export' && picked && i !== si; return {t:s[1], k:stKey[s[0]], on:i === si, fg:ex ? '#FFD27A' : i === si ? '#EFECE6' : (i === 0 || has ? '#9A958D' : '#5B5854'), fw:i === si || ex ? '600' : '400', go:s[0] === 'import' && this.shared() ? () => this.goShared() : s[0] === 'edit' ? this.editGo : s[0] === 'skim' && inEd ? () => this.furl() : () => this.setStep(s[0])}; }),
       dbgOn:!!st.dbg, cvA:!!st.cv, cvT:'one grid · ' + (st.cv ? 'on' : 'off'), cvFg:st.cv ? '#1E1D1B' : '#B8B3AB', cvBg:st.cv ? '#B8B3AB' : 'rgba(239,236,230,0.06)', cvToggle:this.cvToggle, dropNote:window.luminaPreview ? 'Read only.' : 'Read only. Nothing leaves ' + this.devName() + '.',

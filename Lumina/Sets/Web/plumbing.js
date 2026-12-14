@@ -394,7 +394,8 @@
     shutOut: models => native('shelf', { act: 'shutOut', models }),
     cover: (id, side, rel) => native('shelf', { act: 'cover', id, side, rel }),
     panel: () => native('shelf', { act: 'panel' }).then(ids => shelfAdded(ids)),
-    open: (ids, side, to) => side === 'video' ? native('shelf', { act: 'open', ids, video: true }) : shelfOpen && shelfOpen(ids, to),
+    // `at` {id, name, rel}: the picture clicked. Its shoot opens with that photo (or clip) up large.
+    open: (ids, side, to, at) => side === 'video' ? native('shelf', Object.assign({ act: 'open', ids, video: true }, at ? { at: at.rel } : {})) : shelfOpen && shelfOpen(ids, to, at),
   };
   // Read when asked: the app's switch script may run after this one.
   window.lumina = window.lumina || {};
@@ -1344,14 +1345,16 @@ ${GLOSS}`;
 
     // Import's tiles opened (`lumina.shelf.open`): the folders listed first, then read once as one shoot. The same tiles as
     // the open shoot's go back to it; more of them join it; any others are a shoot of their own, the open one saved and closed.
-    shelfOpen = async (ids, to) => {
+    shelfOpen = async (ids, to, pic) => {
       const has = () => !!(lastL && logic.real && logic.real.length);
+      // A picture of a folder that is already in the open shoot: that shoot, at the photo, not a smaller one of its own.
+      if (pic && has() && shelfSet && ids.every(i => shelfSet.has(i))) ids = [...shelfSet];
       if (reading) return logic.say('Still reading · try again in a moment');
       const same = has() && shelfSet && [...shelfSet].every(i => ids.includes(i)), all = ids.filter(i => i !== 'phone'), more = same ? all.filter(i => !shelfSet.has(i)) : all, at = to === 'edit' ? 'edit' : 'cull';
       // AirDropped photos sorted into these tiles stay where they landed and are read with them, as an added source is.
       const drops = alone => native('shelf', { act: 'arrivals', ids, have: same ? [...shelfAir] : [], alone });
       let A = null;
-      if (same && !more.length) { A = await drops(false); if (!A) return logic.setView(at, true); }
+      if (same && !more.length) { A = await drops(false); if (!A) { logic.setView(at, true); if (pic) showPic(findPic(logic.data.order.map(i => [i, keyOf(logic.data.byId[i])]), pic), pic); return; } }
       if (!same && has()) { window.__lumina.closeShoot(); await native('closeShoot', {}); }
       saveNow();
       const n = more.length ? await native('shelf', { act: 'open', ids: more, all: ids }) : 0, Ls = [];
@@ -1366,8 +1369,13 @@ ${GLOSS}`;
       for (const k of ['files', 'xmp', 'others', 'skippedXmp', 'unreadableXmp']) L[k] = Ls.reduce((a, x) => a.concat(x[k] || []), []);
       if (!L.files.length) return logic.say('no photos Lumina reads there');
       openInto = at;
-      if (same) { L.source = Ls.length > 1 ? Ls.length + ' folders' : Ls[0].source; L.shelf = ids; logic.setView(openInto, true); await joinSource(L); } else await readNew(L, null, { drop: true, shelf: ids });
+      if (same) { L.source = Ls.length > 1 ? Ls.length + ' folders' : Ls[0].source; L.shelf = ids; logic.setView(openInto, true); if (pic) showPic(findPic(logic.data.order.map(i => [i, keyOf(logic.data.byId[i])]), pic), pic); await joinSource(L); }
+      else { openAt = pic || null; await readNew(L, null, { drop: true, shelf: ids }); }
     };
+    // The photo a picture on Import stands for: [[answer, its path in the shoot]]. Several folders can hold the same name: the
+    // one under the folder's own name wins, and an AirDropped one is among the AirDropped (a folder can hold both).
+    const findPic = (L, pic) => { const r = pic.rel, any = L.filter(x => x[1] === r || String(x[1]).endsWith('/' + r)), kin = any.filter(x => !!pic.air === /(^|\/)\+iPhone\//.test(x[1])), all = kin.length ? kin : any, own = all.find(x => String(x[1]).replace(/^\+/, '').startsWith(pic.name + '/')) || all.find(x => x[1] === r); return (own || all[0] || [null])[0]; };
+    const showPic = (id, pic) => { if (!id || !logic.data.byId[id] || logic.data.byId[id].unread) pic.bad = true; /* no picture to wait for */ if (id && logic.data.byId[id]) logic.setState({ cur: id, open: null, large: true, zoom: false, zl: 1 }, () => logic.follow && logic.follow(true)); };
     // One ARW or DNG, as the page's readOne reads it, from the Mac's reader.
     const readOne = async (f, xmpMap) => {
       const rel = f.rel, name = rel.split('/').pop();
@@ -1490,7 +1498,7 @@ ${GLOSS}`;
     // Open's Edit button calls impStart('edit'). Any other open lands where the page's landView()
     // says: the step already chosen, Edit when the shoot is small and nothing is decided, otherwise
     // Pick. Taken at the start so a later open is not carried along.
-    let openInto = 'cull';
+    let openInto = 'cull', openAt = null;
     // landView(), without the Pick step the rows use while the folder is still being read. That
     // setView would write lastView, and landView() would then answer Pick every time.
     const landTo = (remembered, decided) => {
@@ -1498,7 +1506,8 @@ ${GLOSS}`;
       return typeof logic.smallShoot === 'function' && logic.smallShoot() && !decided ? 'edit' : 'cull';
     };
     const ingest = async L => {
-      const intoEdit = openInto === 'edit';
+      const intoEdit = openInto === 'edit', pic = intoEdit ? null : openAt;
+      openAt = null;
       openInto = 'cull';
       const remembered = logic.state.lastView;
       logic._postLoad = null;
@@ -1537,14 +1546,35 @@ ${GLOSS}`;
       logic.setState({ opening: null, realLoad: { done: 0, total: files.length, t0 }, realInfo: null, xsaved: {}, sel: {}, marks: {}, seen: {}, flags: {}, stars: {}, labels: {}, cuts: {}, undo: [], open: null, undec: false, pend: null });
       // Rows appear as the contiguous prefix grows, paced as the page paces them: not while the reader
       // scrolls (450 ms), at most every 700 ms, keeping the row at the top of the view where it was.
+      // Opened at a photo (a picture clicked on Import): it and its neighbours on both sides are read first and it is
+      // shown large with them, so ← → work at once and nothing around it appears later and moves it.
+      const goal = pic ? findPic(files.map((f, k) => [k, f.rel]), pic) : null;
+      let from = goal == null ? 0 : goal; if (goal != null) { pre = goal; logic._rd.moved = true; }
+      const turn = files.map((_, k) => k); if (goal != null) turn.sort((a, b) => Math.abs(a - goal) - Math.abs(b - goal) || b - a);
+      // The page names photos, stacks and rows by their place in time, so earlier photos arriving rename what is on the screen: what
+      // points at them (the photo up large, keeps, picks, ⌘Z) is carried over by path. Null when nothing was renamed.
+      const rekey = (old, nd) => {
+        const byPath = {}, M = new Map(); for (const id of Object.keys(nd.byId)) byPath[nd.byId[id].path] = id;
+        for (const id of Object.keys(old.byId)) { const n = byPath[old.byId[id].path], g = old.byId[id].gid; if (!n) continue; if (n !== id) M.set(id, n); if (g && nd.byId[n].gid && !M.has(g) && g !== nd.byId[n].gid) M.set(g, nd.byId[n].gid); }
+        for (const R of old.R) { const n = R.ids.length && byPath[old.byId[R.ids[0]].path], to = n && nd.R.find(x => x.ids.includes(n)); if (to && to.id !== R.id) M.set(R.id, to.id); }
+        if (!M.size) return null;
+        const go = v => typeof v === 'string' ? (M.has(v) ? M.get(v) : v) : Array.isArray(v) ? v.map(go) : v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [go(k), go(x)])) : v;
+        if (typeof logic.reshiftEdit === 'function') logic.reshiftEdit(old, nd, id => M.get(id) || id);
+        const out = {}; for (const k of ['marks', 'stars', 'labels', 'flags', 'depth', 'xsaved', 'seen', 'cuts', 'sel', 'ord', 'open', 'cur', 'undo', 'redo']) if (logic.state[k] != null) out[k] = go(logic.state[k]);
+        return out;
+      };
+      // Photos came in before the ones on the screen: the decisions follow, and the rows are built from the cuts under their new names.
+      const carry = old => { const k = goal != null && shown ? rekey(old, logic.data) : null; if (!k) return null; if (Object.keys(k.cuts || {}).length) logic.data = logic.build(k.cuts); logic.setState(k); return k; };
       const grow = force => {
         if (reading !== run) return;
         while (pre < files.length && res[pre] !== undefined) pre++;
-        const now = performance.now(); if (!force && pre < 12) return;
+        while (from > 0 && res[from - 1] !== undefined) from--;
+        const now = performance.now(); if (goal != null ? pre === goal || (!shown && pre - from < Math.min(12, files.length)) : !force && pre < 12) return;
         if (!force && Date.now() - (logic._scrollT || 0) < 450) { clearTimeout(logic._growT); logic._growT = setTimeout(() => grow(false), 480); return; }
         if (!force && now - lastB < 700) return; lastB = now;
         const anc = shown && typeof logic.scrollAnchor === 'function' ? logic.scrollAnchor() : null;
-        logic.real = res.slice(0, pre).filter(p => p && !p.err); if (!logic.real.length) return; logic.data = logic.build(logic.state.cuts || {}); logic._lk = null; logic._anc = anc;
+        const old = logic.data; logic.real = res.slice(from, pre).filter(p => p && !p.err); if (!logic.real.length) return; logic.data = logic.build(logic.state.cuts || {}); logic._lk = null; logic._anc = anc;
+        { const k = carry(old); if (k) { const R = anc && k.cur && logic.data.R.find(R => R.ids.includes(k.cur)); logic._anc = R ? { id: R.id, d: anc.d } : null; } }
         if (!shown) {
           shown = true; logic._rd.cur = logic.data.order[0];
           const se = logic.scrollRef && logic.scrollRef.current; logic._rd.top = se ? se.scrollTop : 0;
@@ -1552,6 +1582,7 @@ ${GLOSS}`;
           // Already in Edit or Save: the first rows must not send you back to Pick.
           if (intoEdit) logic.setView('edit', true);
           else if (!stayOpen && logic.state.view !== 'edit' && logic.state.view !== 'export') logic.setView('cull', true);
+          if (goal != null) showPic(findPic(logic.data.order.map(i => [i, keyOf(logic.data.byId[i])]), pic), pic);
         } else logic.forceUpdate();
       };
       // A file that can't be read stays, as a grey tile (CHANGES-v0.05 B1): the page's own record.
@@ -1576,10 +1607,10 @@ ${GLOSS}`;
         if (done % 8 === 0 || done === files.length) logic.setState({ realLoad: { done, total: files.length, t0 } });
         grow(false);
       };
-      await Promise.all(Array.from({ length: Math.max(1, L.workers || 4) }, async () => { while (i < files.length && !run.gone) { const k = i++; await one(files[k], k); } }));
+      await Promise.all(Array.from({ length: Math.max(1, L.workers || 4) }, async () => { while (i < files.length && !run.gone) { const k = turn[i++]; await one(files[k], k); } }));
       clearTimeout(logic._growT);
       // Card pulled: the readers stopped. What wasn't read counts as unreadable, as the page counts it.
-      for (; i < files.length; i++) { res[i] = { err: true }; logic._failed.push({ name: files[i].rel.split('/').pop(), reason: 'card removed' }); }
+      for (; i < files.length; i++) { const k = turn[i]; res[k] = { err: true }; logic._failed.push({ name: files[k].rel.split('/').pop(), reason: 'card removed' }); }
       const ok = res.filter(p => p && !p.err), s1 = logic.state, rd = logic._rd || {};
       reading = null; logic._reading = false;
       if (ok.length && ok.every(p => p.unread)) ok.length = 0;
@@ -1593,12 +1624,13 @@ ${GLOSS}`;
       if (window.luminaAsk && previewAt.size) window.lumina.matchIndex();   // wide search's index, built in the background
       if (!ok.length) { logic.real = null; logic.data = logic.build({}); logic.setState({ realLoad: null }); return logic.say(run.gone ? 'Card removed · re-insert to keep going' : '0 photos · ' + files.length + ' unreadable'); }
       const ancF = typeof logic.scrollAnchor === 'function' ? logic.scrollAnchor() : null;
-      logic.real = ok; logic.data = logic.build(s1.cuts || {}); logic._lk = null; logic._anc = ancF;
+      const oldF = logic.data; logic.real = ok; logic.data = logic.build(s1.cuts || {}); logic._lk = null; logic._anc = ancF;
+      const keyF = carry(oldF); if (keyF) logic._anc = null;
       const G = Object.values(logic.data.G), first = ok.map(p => p.date).filter(Boolean).sort()[0] || '';
       const info = { name: L.name, n: ok.length, rows: logic.data.R.length, stacks: G.filter(g => g.kind !== 'single').length, bad: logic._failed.length, nopic: ok.filter(p => p.nopv || p.unread).length,
         secs: lastRead.secs.toFixed(1), date: first.slice(0, 10).replace(/:/g, '-') };
       const B = logic.data.byId;
-      logic.setState({ realLoad: null, realInfo: info, openNote: null, notes: logic.notesFor(), notesOn: true, cur: moved && B[s1.cur] ? s1.cur : logic.data.order[0] });
+      logic.setState({ realLoad: null, realInfo: info, openNote: null, notes: logic.notesFor(), notesOn: true, cur: keyF && B[keyF.cur] ? keyF.cur : moved && B[s1.cur] ? s1.cur : logic.data.order[0] });
       const away = intoEdit || logic.state.view === 'edit' || logic.state.view === 'export';
       if (intoEdit && logic.state.view !== 'edit') logic.setView('edit', true);
       // Not Pick yet. The session arrives in afterRead, and landView counts its decisions.
@@ -1702,7 +1734,7 @@ ${GLOSS}`;
     if (!cfg.parity) {
       const tState = st => {
         if (!st || typeof st !== 'object') return st;
-        logic.setState({ tether: { on: !!st.on, device: st.device || null, line: String(st.line || ''), arrived: +st.arrived || 0, waiting: +st.waiting || 0, failed: +st.failed || 0, why: st.why || '', lastSec: st.lastSec == null ? null : +st.lastSec } });
+        logic.setState({ tether: { on: !!st.on, device: st.device || null, ready: !!st.ready, needs: !!st.needs, line: String(st.line || ''), arrived: +st.arrived || 0, waiting: +st.waiting || 0, failed: +st.failed || 0, why: st.why || '', lastSec: st.lastSec == null ? null : +st.lastSec } });
         if (tQueue.length) tJoin(null);
         return st;
       };
@@ -1719,6 +1751,7 @@ ${GLOSS}`;
       native('phoneTether', { on: null }).then(st => {
         if (!st || typeof st !== 'object') return;
         window.lumina.tether = on => native('phoneTether', { on: on == null ? null : !!on }).then(tState);
+        window.lumina.tetherFolder = () => native('phoneTether', { choose: true }).then(tState);
         tState(st); logic.forceUpdate();
       }, () => {});
     }

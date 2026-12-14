@@ -9,6 +9,8 @@ nonisolated enum ImportFacts {
     struct Fact: Equatable, Sendable {
         var day: String?
         var model = ""
+        /// The same with its time, "2026-08-07T12:48".
+        var at: String?
     }
 
     /// A folder's: every day found, in order, and its cameras, the most used first. `of` is the listing it was read from.
@@ -16,6 +18,24 @@ nonisolated enum ImportFacts {
         var days: [String] = []
         var cams: [String] = []
         var of = ""
+        /// Photos and clips apart (the two parts of Import): nil in a list kept before 2026-12-14, which is read again.
+        var photos: Span?
+        var clips: Span?
+    }
+
+    /// One side's days, and its first and last moment among the files read ("2026-08-07T12:48").
+    struct Span: Codable, Equatable, Sendable {
+        var days: [String] = []
+        var from = ""
+        var to = ""
+
+        init?(_ days: Set<String>, _ times: [String]) {
+            guard let a = days.min(), let b = days.max() else { return nil }
+            self.days = days.sorted()
+            // the moment only where it agrees with the days: a file whose clock was never set says neither
+            from = times.min().flatMap { $0.hasPrefix(a) ? $0 : nil } ?? a
+            to = times.max().flatMap { $0.hasPrefix(b) ? $0 : nil } ?? b
+        }
     }
 
     static let photoReads = 160, clipReads = 16
@@ -26,7 +46,8 @@ nonisolated enum ImportFacts {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
               let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] else { return nil }
         let exif = p[kCGImagePropertyExifDictionary] as? [CFString: Any], tiff = p[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
-        return Fact(day: day((exif?[kCGImagePropertyExifDateTimeOriginal] ?? exif?[kCGImagePropertyExifDateTimeDigitized]) as? String), model: clean(tiff?[kCGImagePropertyTIFFModel] as? String))
+        let at = (exif?[kCGImagePropertyExifDateTimeOriginal] ?? exif?[kCGImagePropertyExifDateTimeDigitized]) as? String
+        return Fact(day: day(at), model: clean(tiff?[kCGImagePropertyTIFFModel] as? String), at: minute(at))
     }
 
     static func clip(_ url: URL) async -> Fact? {
@@ -34,11 +55,12 @@ nonisolated enum ImportFacts {
         guard let all = try? await asset.load(.metadata) else { return nil }
         var f = Fact()
         // An iPhone writes the local time with its offset; a camera's creation date is UTC, read on this Mac's clock.
-        for item in all where item.identifier == .quickTimeMetadataCreationDate { f.day = day(try? await item.load(.stringValue)) }
+        for item in all where item.identifier == .quickTimeMetadataCreationDate { let s = try? await item.load(.stringValue); f.day = day(s); f.at = minute(s) }
         for item in all where item.identifier == .quickTimeMetadataModel { f.model = clean(try? await item.load(.stringValue)) }
         if f.day == nil, let made = try? await asset.load(.creationDate), let at = try? await made.load(.dateValue) {
-            let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: at)
-            f.day = day(String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0))
+            let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour, .minute], from: at)
+            let s = String(format: "%04d-%02d-%02dT%02d:%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0)
+            f.day = day(s); f.at = minute(s)
         }
         return f
     }
@@ -50,6 +72,14 @@ nonisolated enum ImportFacts {
         guard let s, s.count >= 10 else { return nil }
         let d = String(s.prefix(10)).replacingOccurrences(of: ":", with: "-")
         return number(d) == nil ? nil : d
+    }
+
+    /// "2026:08:07 12:48:16" as "2026-08-07T12:48"; nil without a day or a time.
+    static func minute(_ s: String?) -> String? {
+        guard let s, let d = day(s), s.count >= 16 else { return nil }
+        let t = String(s.dropFirst(11).prefix(5)), p = t.split(separator: ":").compactMap { Int($0) }
+        guard p.count == 2, t.count == 5, (0...23).contains(p[0]), (0...59).contains(p[1]) else { return nil }
+        return d + "T" + t
     }
 
     /// Days since 1970 of "2026-08-07": what "the day before" and a gap are counted in.
@@ -64,13 +94,14 @@ nonisolated enum ImportFacts {
     /// The days and cameras of `count` files in name order. A spread of them is read, then the gaps where the day changed by
     /// more than one are halved until every day between is known or `reads` is spent: a camera counts its files up, so two
     /// neighbours of one day hold only that day between them.
-    static func survey(count: Int, reads: Int, read: (Int) async -> Fact?) async -> (days: Set<String>, cams: [String: Int]) {
-        guard count > 0 else { return ([], [:]) }
-        var known: [Int: Int] = [:], tried: Set<Int> = [], days: Set<String> = [], cams: [String: Int] = [:]
+    static func survey(count: Int, reads: Int, read: (Int) async -> Fact?) async -> (days: Set<String>, cams: [String: Int], times: [String]) {
+        guard count > 0 else { return ([], [:], []) }
+        var known: [Int: Int] = [:], tried: Set<Int> = [], days: Set<String> = [], cams: [String: Int] = [:], times: [String] = []
         func take(_ i: Int) async {
             guard tried.insert(i).inserted, let f = await read(i) else { return }
             if !f.model.isEmpty { cams[f.model, default: 0] += 1 }
             if let d = f.day, let n = number(d) { known[i] = n; days.insert(d) }
+            if let t = f.at { times.append(t) }
         }
         let first = min(count, min(reads, 24))
         for k in 0..<first { await take(first == 1 ? 0 : k * (count - 1) / (first - 1)) }
@@ -84,7 +115,7 @@ nonisolated enum ImportFacts {
             guard let best else { break }
             await take(best.mid)
         }
-        return (days, cams)
+        return (days, cams, times)
     }
 
     /// card (an SD card), drive (an external disk), system (this Mac's own), network; and the volume's name.
