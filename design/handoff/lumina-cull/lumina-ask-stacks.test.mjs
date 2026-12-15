@@ -6,7 +6,7 @@ const A=createRequire(import.meta.url)('./lumina-ask.js');
 let bad=0; const eq=(name,got,want)=>{ const g=JSON.stringify(got), w=JSON.stringify(want); console.log(g===w?'ok  ':'FAIL',name); if(g!==w){ bad++; console.log(' got ',g,'\n want',w); } };
 // twenty photos a minute apart; stacks: s0 = p2 p3, s1 = p6 p7, s2 = p9 p10 p11 (the biggest), s3 = p15 p16
 const ST={2:'s0',3:'s0',6:'s1',7:'s1',9:'s2',10:'s2',11:'s2',15:'s3',16:'s3'};
-const items=Array.from({length:20},(_,i)=>({id:'p'+i,file:'DSC0'+(8200+i)+'.ARW',date:Date.UTC(2026,0,1,20,i),stack:ST[i]??null,kept:false,lum:i<10?0.08:0.5,tags:i%4===0?['river']:i%5===0?['storefront']:['street'],sharp:(i%7)/7}));
+const items=Array.from({length:20},(_,i)=>({id:'p'+i,file:'DSC0'+(8200+i)+'.ARW',date:new Date(2026,0,1,12,i).getTime() /* noon where the test runs: "night" comes from brightness alone (20:00 UTC was night east of UTC+2) */,stack:ST[i]??null,kept:false,lum:i<10?0.08:0.5,tags:i%4===0?['river']:i%5===0?['storefront']:['street'],sharp:(i%7)/7}));
 const run=(q,view)=>A.chain(q,items,A.context(items,view?{view:new Set(view)}:{})), P=c=>c.plan, op=(c,k)=>c.plan.ops.find(o=>o.op===k);
 const order=c=>{ const o=op(c,'order'); return items.map(i=>i.id).sort((a,b)=>(A.rank(items.find(i=>i.id===b),o.by)??-1e9)-(A.rank(items.find(i=>i.id===a),o.by)??-1e9)); };
 
