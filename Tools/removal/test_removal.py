@@ -78,6 +78,67 @@ class Removal(unittest.TestCase):
         removal.remove(self.im, self.cover, '  ', self.flux(log))
         self.assertEqual(log, ['paint'])
 
+    def test_reflection_is_taken_too(self):
+        """A dark bird on water with its reflection under it: the reflection is found, FLUX's words that leave it are
+        asked again with the bird and the reflection painted out, and the patch covers the reflection."""
+        bg, _, _ = scene()
+        h, w = bg.shape[:2]
+        y, x = np.mgrid[0:h, 0:w].astype('float32')
+        cover = (((x - 760) / 220) ** 2 + ((y - 500) / 90) ** 2 < 1) | ((np.abs(x - 900) < 22) & (y > 330) & (y < 520))
+        refl = np.zeros_like(cover)
+        ry = 2 * 585 - y.astype(int)                          # the bird turned over about its waterline
+        ok = (ry >= 0) & (ry < h) & (y > 585)
+        refl[ok] = cover[ry[ok], x.astype(int)[ok]]
+        refl &= ~cover
+        im = bg * np.where(refl, .35, 1)[..., None]
+        im = np.where(cover[..., None], np.float32(.02), im).astype('float32')
+        tone = removal.tone_for(im)
+        ws, hs = removal.size_for(w, h)
+        m = removal.to(removal.grow(cover, 4), ws, hs) > .5
+        r = removal.to(refl, ws, hs) > .5
+        mm = removal.attached(np.clip(removal.to(removal.encode(im, tone), ws, hs), 0, 255), m)
+        self.assertGreater((mm & r).sum() / r.sum(), .8)                       # most of the reflection
+        self.assertLess((mm & ~m & ~removal.grow(r, 12)).sum() / r.sum(), .1)  # and little else
+        dirty = np.clip(removal.to(removal.encode(bg * np.where(refl, .35, 1)[..., None], tone), ws, hs), 0, 255)
+        clean = np.clip(removal.to(removal.encode(bg, tone), ws, hs), 0, 255)
+        log, painted = [], []
+
+        def flux(rgb, prompt):
+            log.append('paint' if 'magenta' in prompt else 'words')
+            if log[-1] == 'paint': painted.append((np.abs(rgb.astype(int) - removal.MAGENTA).sum(2) < 12))
+            return np.clip(dirty if log[-1] == 'words' else clean, 0, 255).astype('uint8')     # words: the bird goes, its reflection stays
+        patch, box, facts = removal.remove(im, cover.astype('float32'), 'swan', flux)
+        self.assertEqual(log, ['words', 'paint'])
+        self.assertGreater((painted[0] & r).sum() / r.sum(), .8)
+        self.assertGreater(facts['reflection'], 20)
+        bx, by, bw, bh = box
+        a = np.zeros((h, w), 'float32'); a[by:by + bh, bx:bx + bw] = patch[..., 3]
+        self.assertGreater((a[refl] > .9).mean(), .9)
+
+    def test_no_reflection_without_a_waterline(self):
+        """An object standing on the area's bottom edge has no reflection in view; a plain ball on grain has none."""
+        m = np.zeros((300, 400), bool); m[120:, 150:230] = True
+        self.assertFalse(removal.mirror(m).any())
+        tone = removal.tone_for(self.im)
+        ws, hs = removal.size_for(1500, 1100)
+        cs = np.clip(removal.to(removal.encode(self.im, tone), ws, hs), 0, 255)
+        mb = removal.to(removal.grow(self.cover > .5, 4), ws, hs) > .5
+        self.assertTrue(np.array_equal(removal.attached(cs, mb), mb))
+
+    def test_fill_keeps_the_colours_around_it(self):
+        """A fill greener than anything around the hole is brought back to the ring's colours; lightness stays."""
+        r = np.random.default_rng(1)
+        im = np.clip(np.array([120, 125, 110], 'float32') + r.normal(0, 6, (400, 500, 1)), 0, 255).astype('float32') * np.array([1, 1.02, .95], 'float32')
+        H = np.zeros((400, 500), bool); H[120:280, 150:350] = True
+        f = im.copy(); f[H] = f[H] * np.array([.8, 1.15, .8], 'float32')         # a green patch
+        t = removal.tame(f, im, H)
+        ab = lambda a: removal.lab(a)[..., 1:]
+        ring = removal.grow(H, 40) & ~removal.grow(H, 2)
+        self.assertLess(np.abs(np.median(ab(t)[H], 0) - np.median(ab(im)[ring], 0)).max(), 1.5)
+        self.assertLess(np.abs(removal.lab(t)[..., 0] - removal.lab(f)[..., 0])[H].mean(), 1.5)
+        same = removal.tame(im, im, H)                                            # a fill like its ring is left alone
+        self.assertLess(np.abs(same - im).mean(), 1.0)
+
     def test_refusals(self):
         with self.assertRaises(ValueError): removal.remove(self.im, self.cover * 0, 'x', None)
         with self.assertRaises(ValueError): removal.remove(self.im, self.cover * 0 + 1, 'x', None)
