@@ -97,6 +97,7 @@
   {
    "do": "key",
    "k": "Enter",
+   "shift": true,
    "settleMs": 200
   },
   {

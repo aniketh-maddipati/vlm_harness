@@ -67,6 +67,7 @@
   {
    "do": "key",
    "k": "Enter",
+   "shift": true,
    "settleMs": 350
   },
   {
@@ -81,6 +82,7 @@
   {
    "do": "key",
    "k": "Enter",
+   "shift": true,
    "settleMs": 350
   },
   {
@@ -91,6 +93,7 @@
   {
    "do": "key",
    "k": "Enter",
+   "shift": true,
    "settleMs": 350
   },
   {
@@ -101,6 +104,7 @@
   {
    "do": "key",
    "k": "Enter",
+   "shift": true,
    "settleMs": 350
   },
   {
@@ -200,6 +204,7 @@
   {
    "do": "key",
    "k": "Enter",
+   "shift": true,
    "settleMs": 500
   },
   {
@@ -261,6 +266,7 @@
   {
    "do": "key",
    "k": "Enter",
+   "shift": true,
    "settleMs": 350
   },
   {

@@ -1,7 +1,7 @@
 // Sort: stacks by key and by hand (owner 2026-12-13: "an elegant way to make it obvious it's a stack and unfurl with a hold that
 // works", "double enter quick to drop down the stack and then furl it back").
 //   - folded: the next one or two photos of the stack show behind the top one; the tile keeps its place and size
-//   - ⏎ keeps the stack's best and moves on; ⏎⏎ opens it with that keep taken back; ⏎⏎ inside folds it, nothing kept
+//   - ⏎ moves on, nothing kept (owner 2026-12-15); ⇧⏎ keeps the stack's best and moves on; ⏎⏎ opens it; ⏎⏎ inside folds it, nothing kept
 //   - held: the stack fans over the grid (nothing under it moves); slide + let go keeps that one, one ⌘Z; a still hold, esc and
 //     letting go outside change nothing; K / R while held mark one; a press that moves first is still a drag; a click still opens
 //   node Tests/web/stack-keys.mjs [--shots <dir>]
@@ -31,22 +31,24 @@ const cur = id => L(id => __l().setState({ cur: id }), id);
 const a0 = await at(A), b0 = B.n === 2 ? await at(B) : null; const lay = await L(g => { const c = __l().layout().cells.find(c => c.gid === g); return { w: c.w, h: c.th || c.h || __l().layout().TH }; }, A.gid);
 ok(a0.cards === 2 && (!b0 || b0.cards === 1), 'two photos peek out behind a stack of five, one behind a pair', { a: a0.cards, b: b0 && b0.cards }); ok(Math.abs(a0.w - lay.w) <= 1 && Math.abs(a0.h - lay.h) <= 1 && a0.box[0] < a0.w, 'the tile keeps the size the row gave it; the top photo makes the room', { a0, lay }); await shot('1-folded');
 
-// one ⏎
+// one ⏎, one ⇧⏎
 await cur(A.id); await wait(120); await key('Enter'); await wait(400); let s = await st();
-ok(s.marks.join() === A.best && !s.open && s.gid !== A.gid && s.undo === 1, '⏎ on a stack: its best is kept, on to the next photo, one step to undo', s);
+ok(!s.marks.length && !s.open && s.gid !== A.gid && s.undo === 0, '⏎ on a stack: on to the next photo, nothing kept', s);
+await cur(A.id); await wait(300); await key('Shift+Enter'); await wait(400); s = await st();
+ok(s.marks.join() === A.best && !s.open && s.gid !== A.gid && s.undo === 1, '⇧⏎ on a stack: its best is kept, on to the next photo, one step to undo', s);
 await key('Meta+z'); await wait(250); s = await st(); ok(!s.marks.length && s.undo === 0, '⌘Z takes it back', s);
 // ⏎⏎ in, ⏎⏎ out
 const two = async (ms = 110) => { await key('Enter'); await wait(ms); await key('Enter'); await wait(650); };
 const before = await L(() => { const l = __l(); l.setState({ redo: [] }); return 1; }); await cur(A.id); await wait(120); const y0 = (await at(A)).t; await two(); s = await st();
-ok(s.open === A.gid && s.t === 'frame' && !s.marks.length && s.undo === 0 && s.redo === 0, '⏎⏎: the stack opens, the first press\'s keep is gone, nothing left to undo or redo', s); await shot('2-open');
+ok(s.open === A.gid && s.t === 'frame' && !s.marks.length && s.undo === 0 && s.redo === 0, '⏎⏎: the stack opens, nothing kept, nothing to undo or redo', s); await shot('2-open');
 await key('ArrowRight'); await wait(100); await two(); s = await st(); ok(!s.open && s.gid === A.gid && !s.marks.length && s.undo === 0, '⏎⏎ inside: folded again, the cursor on it, nothing kept', s); ok(Math.abs((await at(A)).t - y0) <= 1, 'and the stack is where it was', [y0, (await at(A)).t]);
 for (let k = 0; k < 3; k++) { await two(70); await two(70); } s = await st(); ok(!s.open && s.gid === A.gid && !s.marks.length && !s.undo, 'in and out three times: the same as before', s);
 // the last frame: the first press closes the stack by itself; the second still means "fold"
 await two(); await L(id => __l().setState({ cur: id }), A.frames[4]); await wait(100); await two(); s = await st(); ok(!s.open && s.gid === A.gid && !s.marks.length, '⏎⏎ on the last frame folds it too', s);
-// slow presses are two keeps, as on photos
-await cur(A.id); await wait(80); await key('Enter'); await wait(420); await key('Enter'); await wait(400); s = await st(); ok(!s.open && s.marks.length === 2 && s.undo === 2, 'two unhurried ⏎: two keeps, no stack opened', s); await key('Meta+z'); await wait(150); await key('Meta+z'); await wait(250);
-// inside, one ⏎ keeps that frame and goes on
-await cur(A.id); await wait(80); await two(); await wait(150); const f0 = (await st()).cur; await key('Enter'); await wait(400); s = await st(); ok(s.open === A.gid && s.marks.join() === f0 && s.cur !== f0, 'inside, one ⏎ keeps that frame and steps on', s); await key('Meta+z'); await wait(200); await key('Escape'); await wait(500); s = await st(); ok(!s.open && !s.marks.length, 'esc folds it as before', s);
+// slow presses are two steps on, as on photos
+await cur(A.id); await wait(80); await key('Enter'); await wait(420); await key('Enter'); await wait(400); s = await st(); ok(!s.open && !s.marks.length && s.undo === 0 && s.gid !== A.gid, 'two unhurried ⏎: two steps on, nothing kept, no stack opened', s);
+// inside, ⇧⏎ keeps that frame and goes on
+await cur(A.id); await wait(80); await two(); await wait(150); const f0 = (await st()).cur; await key('Shift+Enter'); await wait(400); s = await st(); ok(s.open === A.gid && s.marks.join() === f0 && s.cur !== f0, 'inside, ⇧⏎ keeps that frame and steps on', s); await key('Meta+z'); await wait(200); await key('Escape'); await wait(500); s = await st(); ok(!s.open && !s.marks.length, 'esc folds it as before', s);
 // the menu's Open Stack still opens
 await cur(A.id); await wait(80); await L(() => window.luminaCommand('openStack')); await wait(500); s = await st(); ok(s.open === A.gid, 'the menu\'s Open Stack opens it', s); await key('Escape'); await wait(500);
 
