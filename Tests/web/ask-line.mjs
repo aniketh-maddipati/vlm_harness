@@ -152,7 +152,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok(rk.length === 9 && rk.every((v, i) => i === 0 || rk[i - 1] >= v), 'the ids reach the canvas ranked, most detail first', rk);
   ok(same(cv.filter(x => x[0] !== 'arrange'), [['mode', 'pickOne'], ['lock', true]]), 'then pick one and lock through the canvas', cv);
   s = await st();
-  ok(!s.line && await L(() => document.activeElement === document.body || !document.activeElement || document.activeElement.tagName !== 'INPUT'), 'pick one closes the line: the grid has the keys', s);
+  ok(!s.line && await L(() => document.activeElement === document.body || !document.activeElement || document.activeElement.dataset.lumina !== 'ask'), 'pick one closes the line: the grid has the keys', s);
   await key('Meta+KeyZ', 300); cv = await L(() => __cv);
   ok(same(cv.slice(-2), [['reset'], ['mode', null]]), '⌘Z puts the grid back and leaves pick one', cv.slice(-2));
   // a canvas without these says so and changes nothing
@@ -226,6 +226,49 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await key('Shift+Slash', 300); s = await st();
   ok(s.glance && await page.evaluate(() => document.body.innerText.includes('the ask line')), '? still opens the keys sheet, which now lists /');
   await key('Escape', 300);
+  ok(errors.length === 0, 'no page errors', errors);
+  await ctx.close();
+}
+
+// ——— the bar itself: no leading glyph, a hint for this shoot that tab takes, ↑ / ↓ through every ask, the go button's states, long asks wrap
+{
+  const { ctx, page, errors, key, st, type, wait, L } = await start(true);
+  const bar = () => L(() => { const q = x => document.querySelector('[data-lumina="' + x + '"]'), line = q('ask-line'), ta = q('ask'), go = q('ask-go');
+    return { lead: line ? [...line.querySelectorAll('span')].filter(e => e.textContent.trim() === '/').length : -1, ph: ta ? ta.placeholder : null, tag: ta ? ta.tagName : null,
+      h: ta ? Math.round(ta.getBoundingClientRect().height) : 0, sw: ta ? ta.scrollWidth - ta.clientWidth : -1, go: go ? go.dataset.state : null, goT: go ? go.textContent : null,
+      keys: document.body.innerText.includes('Earlier asks') ? 'walk' : document.body.innerText.includes('Last ask') ? 'last' : 'none' }; });
+  await key('Slash', 300);
+  let b = await bar(), s;
+  ok(b.lead === 0, 'the line has no leading / glyph', b);
+  ok(b.ph === 'day 2 sharpest' && b.go === 'off' && b.goT === '↑', 'the empty line suggests one ask for this shoot (a later day, sharpest), the go button rests', b);
+  await key('Tab', 250); s = await st(); b = await bar();
+  ok(s.ask === 'day 2 sharpest ' && b.go === 'ready' && /^4 photos · ⏎$/.test(s.say), 'tab on the empty line takes the hint, the go button is ready', [s.ask, b, s.say]);
+  await key('Enter', 300); b = await bar();
+  ok(b.go === 'work' || b.go === 'done', 'after ⏎ the go button works, then shows applied', b);
+  await wait(900); b = await bar();
+  ok(b.go === 'done' && b.goT === '✓', 'applied: a check', b);
+  await key('Escape', 250);
+  await type('day 1'); await key('Enter', 300); await key('Escape', 250); s = await st(); b = await bar();
+  ok(s.ask === '' && b.keys === 'walk', 'two asks: the key bar offers ↑↓ earlier asks', b);
+  await key('ArrowUp', 150); s = await st();
+  ok(s.ask === 'day 1', '↑ gives the newest ask', s.ask);
+  await key('ArrowUp', 150); s = await st();
+  ok(s.ask === 'day 2 sharpest', '↑ again the one before', s.ask);
+  await key('ArrowUp', 150); s = await st();
+  ok(s.ask === 'day 2 sharpest', '↑ stops at the oldest', s.ask);
+  await key('ArrowDown', 150); s = await st();
+  ok(s.ask === 'day 1', '↓ walks forward', s.ask);
+  await key('ArrowDown', 150); s = await st();
+  ok(s.ask === '', '↓ past the newest is the empty line again', s.ask);
+  await key('ArrowUp', 150); await type(' kept'); await key('ArrowDown', 150); s = await st();
+  ok(s.ask === 'day 1 kept', 'once edited, ↓ is the caret\'s again, not the history', s.ask);
+  await key('Escape', 200);
+  const h1 = (await bar()).h;
+  await type('day 1 and day 2 and kept and not kept and day 1 and day 2 and kept and not kept and day 1 and day 2 and kept and not kept');
+  b = await bar();
+  ok(b.tag === 'TEXTAREA' && b.h > h1 && b.h <= 104 && b.sw <= 0, 'a long ask wraps (at most 3 lines) and never scrolls sideways', [h1, b]);
+  await key('Shift+Enter', 200); s = await st();
+  ok(!/\n/.test(s.ask || ''), 'no line break ever enters the line', s.ask);
   ok(errors.length === 0, 'no page errors', errors);
   await ctx.close();
 }
