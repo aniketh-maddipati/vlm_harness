@@ -344,7 +344,7 @@ await key('Meta+KeyZ', 400); s = await pick();
 ok(!s.done.length, '⌘Z opens the folded row again', s);
 hd = await head(); await page.mouse.click(hd.x, hd.y); await wait(600);
 const line = await L(rid => { const n = document.querySelector('[data-lumina="row"][data-id="' + rid + '"]'), q = n && n.getBoundingClientRect(); return q ? { x: q.left + 80, y: q.top + q.height / 2, h: Math.round(q.height) } : null; }, hd.rid);
-ok(line && line.h <= 24, 'the folded row is one line', line);
+ok(line && line.h <= 32, 'the folded row is one line', line);   /* 32: its small pictures (2026-12-15) */
 await page.mouse.click(line.x, line.y); await wait(500); s = await pick();
 ok(!s.done.length, 'a click on the folded line opens the row', s);
 // ⌥-click: every other row folds; again on the only open row: all open; each is one ⌘Z
