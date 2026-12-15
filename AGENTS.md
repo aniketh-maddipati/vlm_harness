@@ -230,7 +230,10 @@ a phone not seen before waits as a small mark. The two doors remain where the sh
 the clips selected in Video on top, sharing the window by count, what each is saved as under its title (RAW, JPEG, sidecar; Final Cut);
 a line from each down to the one place both go to; the last square is Export (⏎), then Done with the ways on. Video's page builds and checks its
 .fcpxml and hands it to the Mac (`sideOut`, `SideOut`, in memory); nothing is written until Export, and the photos side is saved by the same
-Handoff code as before (`hoSave`). Video's own sheet is Details. The web preview, Lumina Skim and the probe keep the two old Exports.
+Handoff code as before (`hoSave`). With no place set it starts beside the originals: sidecars and the
+Final Cut file go there, JPEGs and RAW copies never do (the Mac asks where, and the square says so before ⏎). Rows not looked at
+are said in the square (⏎ again saves anyway). `OneImportTests.testRealFilesThroughTheOneExport` runs it on real files when
+`TEST_RUNNER_LUMINA_REAL_DIR` names a folder in the test host's temp folder (a hidden window: check results, not pictures). Video's own sheet is Details. The web preview, Lumina Skim and the probe keep the two old Exports.
 An iPhone's HEIC is a photo (`SetsIngest.heic`: the page gets a JPEG with its EXIF; the file is only read). Tests: `Tests/web/one-import.mjs` (the pages), `OneImportTests` (the window). The app starts on Photos; both sides share its container. The Stills
 preview builds `skim.html` beside its `index.html`, under the same content policy (`build-skim-preview.py --beside-stills`).
 

@@ -175,6 +175,74 @@ final class OneImportTests: XCTestCase {
         try await until("Video as it was") { await self.clips() == 2 }
     }
 
+    /// By hand, on real camera files (`TEST_RUNNER_LUMINA_REAL_DIR`: a folder of ARWs and clips put in this test host's own temp
+    /// folder, which the sandbox lets it read): Import, keep photos, select clips, the one Export, Done. A picture of each step goes
+    /// to `LUMINA_REAL_DIR/shots`; everything is saved inside that folder. Skipped without it.
+    func testRealFilesThroughTheOneExport() async throws {
+        let env = ProcessInfo.processInfo.environment["LUMINA_REAL_DIR"] ?? ""
+        try XCTSkipIf(env.isEmpty, "set TEST_RUNNER_LUMINA_REAL_DIR to run this on real files")
+        let shoot = URL(fileURLWithPath: env).appendingPathComponent("Shoot"), shots = URL(fileURLWithPath: env).appendingPathComponent("shots")
+        try FileManager.default.createDirectory(at: shots, withIntermediateDirectories: true)
+        var n = 0
+        func snap(_ what: String) async {
+            guard let w = controller.webView, let img = try? await w.takeSnapshot(configuration: nil), let t = img.tiffRepresentation,
+                  let png = NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:]) else { return }
+            n += 1; try? png.write(to: shots.appendingPathComponent(String(format: "%02d-%@.png", n, what)))
+        }
+        window.setContentSize(NSSize(width: 1440, height: 900)); controller.webView?.frame = window.contentLayoutRect
+        if #available(macOS 14.0, *) { controller.webView?.configuration.preferences.inactiveSchedulingPolicy = .none }   // the window is never seen: keep its page drawing
+        try await until("Photos is ready") { await self.js("!!(window.__lumina && __lumina.logic() && __lumina.logic().__luminaPlumbed && window.LuminaImport && LuminaImport.on)") as? Bool == true }
+        controller.bridge.open(shoot)
+        try await until("one square, photos and clips") { await self.js("LuminaImport.state().t.some(t => t.n > 0 && t.v > 0)") as? Bool == true }
+        try await until("its pictures") { await self.js("document.querySelectorAll('.li-p.seen').length >= 4") as? Bool == true }
+        try await Task.sleep(for: .seconds(2)); await snap("import")
+
+        let key = "(k, o) => ['keydown', 'keyup'].forEach(t => document.body.dispatchEvent(new KeyboardEvent(t, Object.assign({key: k, bubbles: true, cancelable: true}, o || {}))))"
+        _ = await js("document.querySelector('.li-part.p .li-tt').click(), true")
+        try await until("the photos, sorted") { (await self.photos() ?? 0) > 0 }
+        try await Task.sleep(for: .seconds(3))
+        for _ in 0..<5 { _ = await js("(\(key))('k'), true"); try await Task.sleep(for: .milliseconds(250)) }
+        try await until("photos kept") { (await self.js("__lumina.logic().kept().length") as? Int ?? 0) > 0 }
+        try await Task.sleep(for: .seconds(1)); await snap("photos-kept")
+
+        _ = await js("luminaSwitch.go('video'), true")
+        try await until("the clips in Video") { (await self.clips() ?? 0) > 0 }
+        try await until("Video's Sort") { await self.js("document.querySelectorAll('[data-gi]').length > 0") as? Bool == true }
+        try await Task.sleep(for: .seconds(3))
+        for _ in 0..<2 { _ = await js("(\(key))('ArrowRight'), true"); try await Task.sleep(for: .milliseconds(300)); _ = await js("(\(key))('k'), true"); try await Task.sleep(for: .milliseconds(400)) }
+        try await Task.sleep(for: .seconds(1)); await snap("clips-selected")
+
+        _ = await js("(\(key))('4', {metaKey: true}), true")
+        try await until("the one Export, both sides") { await self.js("!!(window.LuminaExport && LuminaExport.on && LuminaExport.state().photos && LuminaExport.state().video && LuminaExport.state().video.n > 0)") as? Bool == true }
+        try await until("ready") { await self.js("!LuminaExport.state().moving && !LuminaExport.state().go.off") as? Bool == true }
+        try await Task.sleep(for: .seconds(2)); await snap("export")
+        let asks = await js("LuminaExport.state().go.c.join(' · ')") as? String ?? ""
+        XCTAssertTrue(asks.contains("asks where the JPEGs go"), asks)
+        // A hidden window can't answer the folder panel: JPEGs off, so all of it goes beside the originals.
+        _ = await js("__lumina.logic().hoKind('jpg', false), true"); try await Task.sleep(for: .seconds(1)); await snap("export-sidecars-and-final-cut")
+        let before = try FileManager.default.contentsOfDirectory(atPath: shoot.path).sorted()
+
+        _ = await js("document.querySelector('.lx-go').click(), true")
+        try await Task.sleep(for: .milliseconds(600)); await snap("not-looked-at")
+        let held = await js("LuminaExport.state().go.c[0]") as? String ?? ""
+        XCTAssertTrue(held.contains("not looked at"), "photos not looked at: said in the square · \(held)")
+        _ = await js("document.querySelector('.lx-go').click(), true")
+        try await Task.sleep(for: .milliseconds(700)); await snap("saving")
+        let end = Date().addingTimeInterval(120)
+        var said = ""
+        while Date() < end, await js("LuminaExport.state().go.n") as? String != "Done" {
+            let now = await js("LuminaExport.state().go.n") as? String ?? ""; if now != said { said = now; print("REAL \(Int(Date().timeIntervalSince(end) + 120)) s · \(now)"); if now.hasPrefix("2 of") { await snap("saving-photos") } }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        try await Task.sleep(for: .seconds(1)); await snap("done")
+        let state = await js("JSON.stringify({go: LuminaExport.state().go.n, p: LuminaExport.state().photos.why, v: LuminaExport.state().video.why})") as? String ?? ""
+        XCTAssertTrue(state.contains(#""go":"Done""#), state)
+        let after = try FileManager.default.contentsOfDirectory(atPath: shoot.path).sorted()
+        let made = after.filter { !before.contains($0) }
+        print("REAL made \(made) · \(state)")
+        XCTAssertTrue(made.contains { $0.hasSuffix(".fcpxml") } && made.contains { $0.hasSuffix(".xmp") }, "the Final Cut file and the sidecars, beside the originals")
+    }
+
     /// What the Mac takes from Video's page as a hand-over, and what it does not.
     func testSideOutTakesOnlyAFinalCutFile() {
         let good: [String: Any] = ["n": 2, "at": "7", "name": "Reel.fcpxml", "text": "<fcpxml/>", "ok": true, "pics": [["u": "data:image/jpeg;base64,AAAA", "name": "C1", "a": 1.5], ["u": "https://example.com/x.jpg", "name": "C2"]]]
