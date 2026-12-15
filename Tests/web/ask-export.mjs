@@ -39,7 +39,7 @@ const start = async ask => {
   await page.waitForFunction(() => { const l = __lumina.logic(); return l.real && l.real.length === 6 && !l.state.realLoad; }, null, { timeout: 60000 });
   await page.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); }); await page.waitForTimeout(500);
   const wait = ms => page.waitForTimeout(ms), key = async (k, ms = 150) => { await page.keyboard.press(k); await wait(ms); };
-  for (let i = 0; i < 3; i++) { await key('Enter', 200); }            // three picks of six
+  for (let i = 0; i < 3; i++) { await key('Shift+Enter', 200); }      // three picks of six (⇧⏎ keeps, owner 2026-12-15)
   await page.evaluate(() => __lumina.command('stepSave')); await wait(1200);
   const st = () => page.evaluate(() => { const l = __lumina.logic(), q = x => document.querySelector('[data-lumina="' + x + '"]'), tx = x => q(x) ? q(x).textContent.trim() : null;
     return { view: l.state.view, kept: l.kept().length, line: !!q('ask-orb'), state: q('ask-orb') ? q('ask-orb').dataset.state : null, steps: [...document.querySelectorAll('[data-lumina="orb-step"]')].map(e => [e.dataset.v, (e.querySelector('[data-lumina="orb-what"]') || {}).textContent, (e.querySelector('[data-lumina="orb-why"]') || {}).textContent]), note: tx('orb-note'), left: tx('orb-left'), hoSay: tx('ho-say'), q: q('save-ask-q') ? q('save-ask-q').value : null, focus: !!document.activeElement && document.activeElement.dataset.lumina === 'save-ask-q', say: tx('save-ask-say'), back: !!q('save-ask-back'),

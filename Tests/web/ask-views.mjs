@@ -39,17 +39,17 @@ ok(t && t.kind === 'strip' && t.ids.slice().sort().join() === SFid.slice().sort(
 ok((await strip()).length === 3 && (await shown()).length === 1 && (await shown())[0] === t.ids[0], 'the strip lists the 3, the first one large', [await strip(), await shown()]);
 ok(!(await L(() => !!__lumina.logic().state.ask)) && (await L(() => !!document.querySelector('[data-lumina="tv"]'))), 'the line closes; the view shows');
 await shot('1-strip-storefronts');
-// decide: K keeps the first (and stays), ↓, R on the second (not kept, and on to the third, as Sort's R: pro sim #7), ⏎ keeps the third
+// decide: K keeps the first (and stays), ↓, R on the second (not kept, and on to the third, as Sort's R: pro sim #7), ⇧⏎ keeps the third
 await key('KeyK', 250); ok((await tv()).id === SFid[0], 'K keeps and stays', await tv());
 await key('ArrowDown', 200); await key('KeyR', 250); ok((await tv()).id === SFid[2], 'R: not kept, next (one key per reject, as in Sort)', await tv());
-await key('Enter', 300);
+await key('Shift+Enter', 300);
 let m = await marks();
-ok(m[SFid[0]] === 'keep' && !m[SFid[1]] && m[SFid[2]] === 'keep', 'K keeps, R passes, ⏎ keeps: written to the shoot (luminaState.marks)', m);
+ok(m[SFid[0]] === 'keep' && !m[SFid[1]] && m[SFid[2]] === 'keep', 'K keeps, R passes, ⇧⏎ keeps: written to the shoot (luminaState.marks)', m);
 ok((await strip()).join(' ') === `${SFid[0]}:keep ${SFid[1]}:out ${SFid[2]}:keep`, 'the strip shows each photo’s decision', await strip());
 await key('ArrowUp', 200); await key('ArrowUp', 200); await shot('2-strip-decided');
 // ⌘Z: one decision at a time, the view goes to that photo
 await key('Meta+z', 300); m = await marks(); t = await tv();
-ok(!m[SFid[2]] && m[SFid[0]] === 'keep' && t.id === SFid[2], '⌘Z undoes the last keep (⏎ on the third) and the view goes to it', [m, t.id]);
+ok(!m[SFid[2]] && m[SFid[0]] === 'keep' && t.id === SFid[2], '⌘Z undoes the last keep (⇧⏎ on the third) and the view goes to it', [m, t.id]);
 await key('Meta+z', 300); t = await tv(); const gone1 = await L(id => __lumina.logic().goneIds().includes(id), SFid[1]);
 ok(!gone1 && t && t.id === SFid[1], 'the next ⌘Z takes back the R (the photo leaves the Removed dock), the view on it', [gone1, t && t.id, SFid]);
 await key('Meta+z', 300); m = await marks(); t = await tv();

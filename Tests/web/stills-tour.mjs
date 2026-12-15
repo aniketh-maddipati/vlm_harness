@@ -66,7 +66,7 @@ ok(rows.every(r => typeof r.ms === 'number' && 'line' in r && 'footer' in r), 'e
 // page's business and goes into tour.json as pass / fail, so only the steps whose outcome this shoot fixes are held here
 for (const id of ['01-sort', '02b-out-next', '03-label', '04a-burst-pass', '04c-hover-frame', '05-esc', '07a-temp-view', '07b-temp-esc', '08-save-sheet', '09-undo-all'])
   ok(row(id).pass === true, id + ' passes on the page', row(id));
-ok(/kept true/.test(row('02a-keep-next').note), '02a: ⏎ reached the page (the photo is kept)', row('02a-keep-next'));
+ok(/kept true/.test(row('02a-keep-next').note), '02a: ⇧⏎ reached the page (the photo is kept)', row('02a-keep-next'));
 ok(/^faces \d/.test(row('04b-next-burst').note) && /Bursts/.test(row('04b-next-burst').footer), '04b: ⏎ in the burst pass, faces read for the burst on screen', row('04b-next-burst'));
 ok(rows.every(r => typeof r.pass === 'boolean' && typeof r.note === 'string' && r.id), 'every step says pass or fail, with a note');
 ok(rows.filter(r => /^06/.test(r.id)).every(r => r.kind && r.kind !== 'no answer in 8 s'), 'every ask (06a–e) answered', rows.filter(r => /^06/.test(r.id)).map(r => [r.id, r.kind]));
@@ -79,7 +79,7 @@ ok(!after.ask && !after.tv && !after.bg, 'the line at rest, no temp view, no bur
 ok(ms < 60000, 'the whole tour in under 60 s (' + ms + ' ms)');
 ok((await L(() => window.__luminaTour.end())).restored === false, 'end() twice: says it was not begun');
 
-// 02a with the cursor on a photo already kept (e1331df4's live run): ⏎ adds no keeper, the photo under the cursor stays kept
+// 02a with the cursor on a photo already kept (e1331df4's live run): ⇧⏎ adds no keeper, the photo under the cursor stays kept
 const pre = await L(() => { const l = __lumina.logic(), id = l.data.order[3], m = l.state.marks; const was = m[id]; l.setState({ marks: Object.assign({}, m, { [id]: 'keep' }), cur: id }); return { id, was: was === undefined ? null : was }; });
 await wait(150);
 const b2 = await L(() => window.__luminaTour.begin());

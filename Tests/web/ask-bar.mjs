@@ -19,8 +19,8 @@ const { ok, start, days, same, shoot, finish, path } = await askSetup('ask-bar.m
   { const g = await grid(); ok(g.bottom <= g.bar, 'the grid ends above the bar: no row is ever drawn under it', g); }
   ok(s.tagged === 0 && !s.focus, 'the resting bar takes no keys and rings no tile', s);
   await shot('pill-1-rest');
-  await key('Enter', 250); s = await st();
-  ok(s.kept === 1, 'with the bar resting the keys are Pick\'s (⏎ keeps)', s.kept);
+  await key('Shift+Enter', 250); s = await st();
+  ok(s.kept === 1, 'with the bar resting the keys are Pick\'s (⇧⏎ keeps)', s.kept);
   await key('Meta+KeyZ', 250);
   const g0 = await grid();
   await key('Meta+KeyK', 300); s = await st(); p = await pill();
@@ -45,7 +45,7 @@ const { ok, start, days, same, shoot, finish, path } = await askSetup('ask-bar.m
   ok(same(s.cells, days(5, 4)) && s.undo === 0 && !s.line && p && p.state === 'rest' && s.ask === null, 'undo on the bar takes the step back and the bar rests', [s.cells.length, s.undo, p]);
   await key('Slash', 250); await type('day 2'); await key('Enter', 250); await wait(3600); await wait(6300); s = await st(); p = await pill();
   ok(p && p.state === 'done' && /show day 2 · 4 photos/.test(p.t) && p.act === 'undo' && same(s.cells, days(0, 4)), 'the applied chip stays, with its undo, while that step is the last thing done', p);
-  await key('Enter', 300); s = await st(); p = await pill();
+  await key('Shift+Enter', 300); s = await st(); p = await pill();
   ok(s.kept === 1 && p && p.state === 'view' && p.t === 'showing 4 photos' && p.act === 'all' && same(s.cells, days(0, 4)), 'after the next edit the bar names the view that is still on, with a way back', [s.kept, p]);
   await shot('pill-4-view');
   await page.click('[data-lumina="ask-rest-act"]'); await wait(400); s = await st(); p = await pill();
@@ -55,8 +55,8 @@ const { ok, start, days, same, shoot, finish, path } = await askSetup('ask-bar.m
   await key('Escape', 400);
   await page.click('[data-lumina="ask-hide"]'); await wait(300); p = await pill(); s = await st();
   ok(!p && !s.line && !s.focus, 'the bar\'s × hides it', p);
-  const k0 = (await st()).kept; await key('Enter', 250); s = await st();
-  ok(s.kept >= 1 && s.kept <= k0 + 1 && !s.line && !(await pill()), '…the keys stay Pick\'s (⏎ keeps, or moves past a keep) and it stays hidden', [k0, s.kept]);   /* since pro sim #3 a decision on the first photo of a view moves on even with the direction on back, so ⏎ here may keep the next one */ await key('Meta+KeyZ', 250);
+  const k0 = (await st()).kept; await key('Shift+Enter', 250); s = await st();
+  ok(s.kept >= 1 && s.kept <= k0 + 1 && !s.line && !(await pill()), '…the keys stay Pick\'s (⇧⏎ keeps, or moves past a keep) and it stays hidden', [k0, s.kept]); await key('Meta+KeyZ', 250);
   await key('Slash', 300); s = await st();
   ok(s.line && s.focus, '…until the next /, which opens the card', s);
   await key('Escape', 350); p = await pill();

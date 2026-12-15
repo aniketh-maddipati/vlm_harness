@@ -1,6 +1,6 @@
 // The Removed dock (owner 2026-12-03: "a better way to see a dock of what they removed not in the same place"): the photos
 // marked not kept (R) in their own place on the bottom bar, apart from the picks: a count, the newest first; a click goes to
-// the photo where it is (⏎ there keeps it); a drag onto the picks keeps it, a drag from the grid onto Removed takes it out;
+// the photo where it is (⇧⏎ there keeps it); a drag onto the picks keeps it, a drag from the grid onto Removed takes it out;
 // esc mid-drag changes nothing; one ⌘Z each. It never deletes or moves a file.
 //   node Tests/web/removed-dock.mjs [--shots <dir>]
 import fs from 'fs'; import os from 'os'; import path from 'path';
@@ -35,7 +35,7 @@ const drag = async (from, to, o = {}) => { await page.mouse.move(from.x, from.y)
 const O = await L(() => __lumina.logic().data.order.slice());
 
 // a pick first, so the bar is up; then three photos out with R, one after another
-await L(id => __lumina.logic().setState({ cur: id }), O[0]); await page.keyboard.press('Enter'); await wait(250);
+await L(id => __lumina.logic().setState({ cur: id }), O[0]); await page.keyboard.press('Shift+Enter'); await wait(250);
 const outs = [O[3], O[9], O[5]];
 for (const id of outs) { await L(id => __lumina.logic().setState({ cur: id }), id); await wait(80); await page.keyboard.press('KeyR'); await wait(250); }
 let s = await st();
@@ -45,12 +45,12 @@ ok(/^3 removed$/.test(s.count.trim()), 'its count: "3 removed"', s.count);
 ok(!s.dock.some(id => s.picks.includes(id)) && s.picks.includes(O[0]), 'apart from the picks: the pick in the picks strip, none of the removed in it', s);
 await shot('1-removed-dock');
 
-// a click goes to the photo where it is in the grid; ⏎ there keeps it; one ⌘Z
+// a click goes to the photo where it is in the grid; ⇧⏎ there keeps it; one ⌘Z
 await page.click(`[data-removed="${O[9]}"]`); await wait(400); s = await st();
 const vis = await L(id => { const n = document.querySelector('[data-row] [data-tile="' + id + '"]'), el = __lumina.logic().scrollRef.current; if (!n || !el) return false; const r = n.getBoundingClientRect(), e = el.getBoundingClientRect(); return r.top >= e.top - 1 && r.bottom <= e.bottom + 1; }, O[9]);
 ok(s.cur === O[9] && vis, 'a click on a removed photo: the cursor on it, in its place in the grid, on screen', { cur: s.cur, vis });
-await page.keyboard.press('Enter'); await wait(400); s = await st();
-ok(s.kept.includes(O[9]) && !s.dock.includes(O[9]) && /^2 removed$/.test(s.count.trim()), '⏎ there keeps it: out of the dock, "2 removed"', s);
+await page.keyboard.press('Shift+Enter'); await wait(400); s = await st();
+ok(s.kept.includes(O[9]) && !s.dock.includes(O[9]) && /^2 removed$/.test(s.count.trim()), '⇧⏎ there keeps it: out of the dock, "2 removed"', s);
 await undo(); s = await st();
 ok(s.out.includes(O[9]) && s.dock.includes(O[9]), 'one ⌘Z: removed again, back in the dock', s);
 

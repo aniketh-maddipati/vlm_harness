@@ -70,8 +70,8 @@ const { ok, start, D1, D2, days, same, finish, path } = await askSetup('ask-line
   await key('Escape', 300); s = await st();
   ok(s.ask === null && !s.line && s.footer !== undefined && s.tagged === 0, 'esc on the empty line closes it', s);
   const u0 = s.undo;
-  await key('Enter', 300); s = await st();
-  ok(s.kept === 1 && s.undo === u0 + 1, 'the keys are Pick\'s again (⏎ keeps)', s);
+  await key('Shift+Enter', 300); s = await st();
+  ok(s.kept === 1 && s.undo === u0 + 1, 'the keys are Pick\'s again (⇧⏎ keeps)', s);
   await key('Meta+KeyZ', 300); s = await st();
   ok(s.kept === 0, '⌘Z undoes that keep');
 

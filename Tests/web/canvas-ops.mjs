@@ -43,8 +43,8 @@ ok(await L(() => { const l = __l(); return l.layout().at[l.state.cur] != null; }
 r = await L(ids => window.luminaCanvas.apply([{ op: 'view', ids }], 'typing', { replace: true }), some.slice(0, 5)); await wait(400);
 ok(r.ok && r.at === 2 && (await L(() => window.luminaCanvas.state().steps.length)) === 3, 'replace: a live preview re-uses its step', r);
 // keys still work on what shows
-await page.keyboard.press('Enter'); await wait(250);
-ok((await L(() => Object.values(window.luminaState().marks).filter(v => v === 'keep').length)) === 1, '⏎ keeps the photo under the cursor while a canvas step is on');
+await page.keyboard.press('Shift+Enter'); await wait(250);
+ok((await L(() => Object.values(window.luminaState().marks).filter(v => v === 'keep').length)) === 1, '⇧⏎ keeps the photo under the cursor while a canvas step is on');
 await page.keyboard.press('Meta+z'); await wait(250);
 ok((await L(() => window.luminaCanvas.state().at)) === 2 && (await L(() => Object.keys(window.luminaState().marks).filter(k => window.luminaState().marks[k]).length)) === 0, '⌘Z undoes the keep, not the canvas step');
 
@@ -262,9 +262,9 @@ await L(() => { delete window.lumina.signals; });
   const a0 = await fp(); ok(await L(() => window.luminaCanvas.mode('first')), 'mode(first) is taken at home'); await wait(200);
   const a1 = await fp(); ok(a1.mode === 'first' && a1.foot && a1.ri === a0.ri && a1.ids.includes(a1.prop) && a1.cell === await L(id => __l().cellIdOf(id), a1.prop), 'first pass: the cursor rests on the row\'s proposed pick, the footer says the keys', [a1.prop, a1.cell]);
   await L(id => window.luminaCanvas.propose([id]), a1.ids[a1.ids.length - 1]); ok((await fp()).prop === a1.ids[a1.ids.length - 1], 'propose(ids): the host names the pick'); await L(() => window.luminaCanvas.propose(null));
-  await page.keyboard.press('Enter'); await wait(500); const a2 = await fp(); await shot('real-18-first-pass');
+  await page.keyboard.press('Shift+Enter'); await wait(500); const a2 = await fp(); await shot('real-18-first-pass');
   const kept = Object.keys(a2.marks).filter(k => a2.marks[k] === 'keep' && a0.marks[k] !== 'keep');
-  ok(kept.length === 1 && a1.ids.includes(kept[0]) && a2.done.includes(a1.key) && !a1.ids.includes(a2.cur) && a2.ri !== a1.ri && a2.cell === await L(id => __l().cellIdOf(id), a2.prop) && a2.undo === a1.undo + 1, '⏎: one photo of the row kept, the row folded, the cursor on the next row\'s pick, one undo step', [kept, a2.done, a2.prop]);
+  ok(kept.length === 1 && a1.ids.includes(kept[0]) && a2.done.includes(a1.key) && !a1.ids.includes(a2.cur) && a2.ri !== a1.ri && a2.cell === await L(id => __l().cellIdOf(id), a2.prop) && a2.undo === a1.undo + 1, '⇧⏎: one photo of the row kept, the row folded, the cursor on the next row\'s pick, one undo step', [kept, a2.done, a2.prop]);
   ok(Object.keys(a0.marks).every(k => a2.marks[k] === a0.marks[k]) && a2.flip && a2.flip.dealt > 0, 'passed is not un-keep: no mark taken away; the passed photos are dealt off one after another', a2.flip);
   await page.keyboard.press('ArrowDown'); await wait(500); const a3 = await fp();
   ok(a3.done.includes(a2.key) && JSON.stringify(a3.marks) === JSON.stringify(a2.marks) && a3.ri !== a2.ri, '↓: the row is passed whole, nothing kept');
@@ -281,18 +281,18 @@ await L(() => window.luminaCanvas.arrange({ groupBy: 'similar' })); await wait(2
 ok((await L(() => window.luminaCanvas.mode('pickOne'))) === true && (await L(() => window.luminaCanvas.current().mode)) === 'pickOne', 'mode(pickOne) is on'); await wait(1400);
 ok(/Pick one/.test(await L(() => document.body.innerText)), 'the footer says the mode');
 const pk = await L(() => { const l = __l(), La = l.layout(), rw = La.rows.find(r => r.r.m.cvKind === 'alike' && r.cells.length > 1), a = rw.cells[0].id, b = rw.cells[1].id; l.setState({ cur: b, marks: { ...l.state.marks, [a]: 'keep' } }); return { a, b, ids: rw.r.ids, ri: rw.ri, undo: l.state.undo.length }; }); await wait(200);
-await page.keyboard.press('Enter'); await wait(300); await shot('real-9-pick-one');
+await page.keyboard.press('Shift+Enter'); await wait(300); await shot('real-9-pick-one');
 const pk1 = await L(p => { const l = __l(), s = l.state, c = l.curCell(); return { kept: p.ids.filter(id => s.marks[id] === 'keep'), ri: c.ri, undo: s.undo.length }; }, pk);
-ok(pk1.kept.join() === pk.b && pk1.ri > pk.ri && pk1.undo === pk.undo + 1, '⏎ keeps the photo under the cursor, un-keeps the rest of its row, moves to the next row: one undo step', [pk, pk1]);
+ok(pk1.kept.join() === pk.b && pk1.ri > pk.ri && pk1.undo === pk.undo + 1, '⇧⏎ keeps the photo under the cursor, un-keeps the rest of its row, moves to the next row: one undo step', [pk, pk1]);
 await page.keyboard.press('Meta+z'); await wait(300);
 ok((await L(p => p.ids.filter(id => __l().state.marks[id] === 'keep').join(), pk)) === pk.a, '⌘Z puts the row back as it was');
-await L(p => __l().setState({ cur: p.b }), pk); await wait(100); await page.keyboard.press('Enter'); await wait(300);
+await L(p => __l().setState({ cur: p.b }), pk); await wait(100); await page.keyboard.press('Shift+Enter'); await wait(300);
 // lock
 ok((await L(() => window.luminaCanvas.lock(true))) === true && (await L(() => window.luminaCanvas.current().lock)) === true, 'lock(true)'); await wait(300); await shot('real-10-locked');
 ok((await heads()).some(h => /locked/.test(h)), 'a decided row says locked on its label', await heads());
 await L(p => __l().setState({ cur: p.b }), pk); await wait(100);
-await L(() => __l().decide('out')); await wait(200); await page.keyboard.press('Enter'); await wait(300);
-ok((await L(p => p.ids.filter(id => __l().state.marks[id] === 'keep').join(), pk)) === pk.b && /locked/i.test(await L(() => __l().state.toast || '')), 'un-keep and ⏎ change nothing in a locked row, and the footer says why');
+await L(() => __l().decide('out')); await wait(200); await page.keyboard.press('Shift+Enter'); await wait(300);
+ok((await L(p => p.ids.filter(id => __l().state.marks[id] === 'keep').join(), pk)) === pk.b && /locked/i.test(await L(() => __l().state.toast || '')), 'un-keep and ⇧⏎ change nothing in a locked row, and the footer says why');
 await page.keyboard.press('Escape'); await wait(300);
 ok((await L(() => window.luminaCanvas.current())) && (await L(() => window.luminaCanvas.current().mode)) === null && (await L(() => window.luminaCanvas.current().groupBy)) === 'similar', 'esc leaves pick one first; the arrangement stays');
 await page.keyboard.press('Meta+z'); await wait(300);

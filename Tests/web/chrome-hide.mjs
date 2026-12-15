@@ -33,7 +33,7 @@ const hs = () => L(() => { const h = sel => { const n = document.querySelector(s
     off: !!__lumina.logic().state.chromeOff, top: el ? el.scrollTop : 0, hint: (document.querySelector('[data-lumina="keybar"]') || {}).textContent || '' }; });
 
 // a pick, so the Picks dock is up
-await L(id => __lumina.logic().setState({ cur: id }), O[0]); await page.keyboard.press('Enter'); await wait(500);
+await L(id => __lumina.logic().setState({ cur: id }), O[0]); await page.keyboard.press('Shift+Enter'); await wait(500);
 let s = await hs();
 ok(s.thumb > 0 && s.thumb <= 40, 'the Picks dock is compact: 40 px thumbs', s);
 const chrome = s.tray + s.bar + s.ask;
@@ -69,8 +69,8 @@ ok(!s.off && s.tray > 0, 'the pointer at the bottom edge: back', s);
 
 // hidden, then a keep brings it back
 await page.mouse.move(W / 2, H / 3); await wait(800); for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 40); await wait(16); } await wait(500);
-await page.keyboard.press('Enter'); await wait(500); s = await hs();
-ok(!s.off && s.tray > 0, 'a keep (⏎): back', s);
+await page.keyboard.press('Shift+Enter'); await wait(500); s = await hs();
+ok(!s.off && s.tray > 0, 'a keep (⇧⏎): back', s);
 
 // key hints: shown in the session's first minutes, hidden after, back while ⌘ is held
 await wait(4000); await page.keyboard.press('ArrowRight'); await wait(300); s = await hs(); const hintOn = /Keep · /.test(s.hint);

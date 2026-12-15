@@ -1,7 +1,7 @@
 // The time rail as the Cull grid's axis (2026-12-02): what the rail carries that the rows no longer say.
 //   A row that starts on a time gap shows the gap as a dotted break in the rod, sized by the gap; a lens or focal-length
 //   change is a hollow mark; the reason is the tick's tooltip. The row head says none of it while the rail is there, no
-//   tile carries a number chip at home, the rail's status is data (not a word), the picks tray comes with the first ⏎,
+//   tile carries a number chip at home, the rail's status is data (not a word), the picks tray comes with the first ⇧⏎,
 //   and the working-files pill shows only with something in it.
 //   node Tests/web/time-rail.mjs [--shots <dir>]
 import fs from 'fs'; import os from 'os'; import path from 'path';
@@ -42,9 +42,9 @@ const rail = p => p.evaluate(() => [...document.querySelectorAll('[data-lumina="
   ok(heads.reason.every(x => x === '') && heads.prog.every(x => x === ''), 'with the rail there the row head says no reason and no seen / ok', heads);
   ok(heads.chips === 0 && heads.mb === 0, 'no number chip and no measure bar on the tiles at home', heads);
   ok(!heads.tray && !heads.pill && heads.lead == null, 'no picks tray and no working-files pill before there is anything in them (the key bar shows the newcomer\'s keys line, then the count)', heads);
-  await page.keyboard.press('Enter'); await page.waitForTimeout(400); await shot('rail-2-first-keep');
+  await page.keyboard.press('Shift+Enter'); await page.waitForTimeout(400); await shot('rail-2-first-keep');
   const after = await page.evaluate(() => ({ tray: !!document.querySelector('[data-lumina="keepers-tray"]'), n: (document.querySelector('[data-lumina="tray-count"]') || {}).textContent }));
-  ok(after.tray && after.n === '1 / 20', 'the picks tray comes with the first ⏎', after);
+  ok(after.tray && after.n === '1 / 20', 'the picks tray comes with the first ⇧⏎', after);
   await page.keyboard.press('Meta+z'); await page.waitForTimeout(300);
   ok(!(await page.evaluate(() => !!document.querySelector('[data-lumina="keepers-tray"]'))), '…and goes with ⌘Z', null);
   // the row's bar: its proposed pick's score, coloured by what is wrong with it; a row whose pick can't be told sinks

@@ -267,9 +267,9 @@ window.__luminaTour = (() => {
   const LAB = () => (L() && L().constructor && L().constructor.LABELS) || ['Red'];
   const STEPS = [
     ['01-sort', async l => { cmd('stepCull'); const t0 = now(), w = await settle(l, t0, () => l.state.view === 'cull'); return { ...w, pass: l.state.view === 'cull', note: (l.data.order.length) + ' photos' }; }],
-    // on a stack ⏎ keeps the stack's pick, not the cursor's photo: one more kept is the test; a cursor that starts
-    // on a photo already kept adds none, so then the photo under the cursor being kept is
-    ['02a-keep-next', async l => { const id = l.state.cur, was = l.state.marks[id] === 'keep', k0 = l.kept().length, t0 = now(); await key('Enter', 'Enter'); const w = await settle(l, t0, () => l.state.cur !== id);
+    // ⇧⏎ keeps, then goes on (⏎ alone only goes on, owner 2026-12-15). On a stack it keeps the stack's pick, not the cursor's
+    // photo: one more kept is the test; a cursor that starts on a photo already kept adds none, so then the photo under the cursor being kept is
+    ['02a-keep-next', async l => { const id = l.state.cur, was = l.state.marks[id] === 'keep', k0 = l.kept().length, t0 = now(); await key('Enter', 'Enter', { shiftKey: true }); const w = await settle(l, t0, () => l.state.cur !== id);
       const k = l.kept().length > k0 || l.state.marks[id] === 'keep', moved = l.state.cur !== id;
       return { ...w, pass: k && moved, note: 'kept ' + k + (was ? ' (was kept)' : '') + ' · moved ' + moved }; }],
     ['02b-out-next', async l => { const id = l.state.cur, t0 = now(); await key('r', 'KeyR'); const w = await settle(l, t0, () => l.state.cur !== id); return { ...w, pass: l.state.marks[id] !== 'keep' && l.state.cur !== id, note: 'not kept ' + (l.state.marks[id] !== 'keep') + ' · moved ' + (l.state.cur !== id) }; }],

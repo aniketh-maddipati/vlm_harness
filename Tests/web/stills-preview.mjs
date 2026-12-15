@@ -92,15 +92,18 @@ await page.waitForTimeout(800);
 check(/SONY-A7M4/.test(await page.evaluate(() => document.body.innerText)), 'and still has it once they have loaded');
 check(await page.locator('[data-lumina="no-sample"]').count() === 0, 'with no notice');
 
-// Pick: ⇧⏎ opens the shoot card (with its keys), ⇧⏎ again closes it, holding ⇧ opens nothing.
+// Pick (owner 2026-12-15): ⇧⏎ keeps the photo and goes on, ⇧⌫ takes it out of keeps and goes back; neither opens the shoot card,
+// and holding ⇧ opens nothing.
 await page.keyboard.press('Escape');
 await page.evaluate(() => window.luminaCommand && window.luminaCommand('stepCull'));
 await page.waitForTimeout(600);
-const card = page.locator('[data-lumina="sources"]');
-await page.keyboard.press('Shift+Enter'); await page.waitForTimeout(300);
-check(await card.isVisible() && await page.locator('[data-lumina="sources-keys"]').isVisible(), '⇧⏎ in Pick opens the shoot card, with ⇧⏎ and esc on it');
-await page.keyboard.press('Shift+Enter'); await page.waitForTimeout(300);
-check(!(await card.count()), '⇧⏎ again closes it');
+const card = page.locator('[data-lumina="sources"]'), picks = () => page.locator('[data-lumina="keepers-tray"] [data-tray]').count();
+const p0 = await picks();
+await page.keyboard.press('Shift+Enter'); await page.waitForTimeout(400);
+const p1 = await picks();
+check(p1 === p0 + 1 && !(await card.count()), '⇧⏎ in Pick keeps the photo (one more in the picks tray), no shoot card');
+await page.keyboard.press('Backspace'); await page.waitForTimeout(300); await page.keyboard.press('Shift+Backspace'); await page.waitForTimeout(400);
+check(await picks() === p0 && !(await card.count()), '⌫ back to it, ⇧⌫ takes it out of keeps');
 await page.keyboard.down('Shift'); await page.waitForTimeout(700);
 check(!(await card.count()), 'holding ⇧ opens nothing');
 await page.keyboard.up('Shift');

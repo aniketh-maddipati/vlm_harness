@@ -144,11 +144,11 @@ await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(200);
   ok(await mk() === m0, 'esc closes the line; still no decision', await st());
   await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(200); }
 
-// 12. pro sim #3: a fresh shoot whose opening scroll went up leaves the reading direction on back; on the first photo ⏎ and R still decide and move on
+// 12. pro sim #3: a fresh shoot whose opening scroll went up leaves the reading direction on back; on the first photo ⇧⏎ still keeps and moves on (owner 2026-12-15: ⏎ / ⌫ never read the direction)
 { const first = await L(() => { const l = __l(), C = l.layout().cells.filter(c => c.t === 'single'); l.setState({ cur: C[0].id, open: null }); l._dir = -1; return [C[0].id, C[1].id, C[0].i]; }); await wait(300);
   const bar = await L(() => document.body.innerText.includes('keep · back'));
-  await key('Enter', 500); const a = await L(() => ({ cur: __l().state.cur, m: __l().state.marks }));
-  ok(first[2] === 0 && !bar && a.m[first[0]] === 'keep' && a.cur !== first[0], '⏎ on the first photo with the direction on back: kept, and the cursor moves on (the bar says next)', [first, bar, a.cur]);
+  await key('Shift+Enter', 500); const a = await L(() => ({ cur: __l().state.cur, m: __l().state.marks }));
+  ok(first[2] === 0 && !bar && a.m[first[0]] === 'keep' && a.cur === first[1], '⇧⏎ on the first photo with the direction on back: kept, and the cursor moves on (the bar says next)', [first, bar, a.cur]);
   await undo(); await L(() => { __l()._dir = 1; }); }
 
 // 13. pro sim #4: a phrase typed with no line open runs as keys; if it reaches Save, its ⏎ never saves (a ⏎ within 1.5 s of a letter is not a save)
@@ -172,22 +172,26 @@ await L(() => { if (__l().state.ask) __l().askEnd(); }); await wait(200);
   ok(c === R.best, '…and back on the canvas the cursor is on the best, not the last frame', [c, R.best, R.last]);
   await L(() => { const l = __l(); if (l.state.ask) l.askEnd(); if (window.__sg8) window.lumina.signals = window.__sg8; else delete window.lumina.signals; delete window.__sg8; l._cvC = null; window.luminaCanvas.reset(); }); await wait(400); }
 
-// 15. owner 2026-12-03 "backspace should remove from keeps": ⌫ is R (not kept, next; one ⌘Z), in Sort and in a strip; never while the line has the caret
+// 15. owner 2026-12-15 "delete goes back and shift hold on either should be … taking it out of keep": ⌫ goes back, ⇧⌫ takes out of keeps and goes back (one ⌘Z), in Sort and in a strip; never while the line has the caret
 { await L(() => { if (window.luminaCanvas.viewNow()) window.luminaCanvas.viewClose(true); }); await wait(300);
-  const P = await L(() => { const l = __l(), La = l.layout(), C = La.cells.filter(c => c.t === 'single'); const a = C[1], b = C[2]; l.setState({ open: null, marks: { ...l.state.marks, [a.id]: 'keep', [b.id]: 'keep' } }); l.go(a.id); l._dir = 1; return { a: a.id, b: b.id, nx: La.cells[a.i + 1].id, u: l.state.undo.length }; }); await wait(300);
-  await key('Backspace', 300); let r = await L(id => { const l = __l(); return { m: l.state.marks[id] || null, cur: l.state.cur, u: l.state.undo.length, last: (l.state.undo[l.state.undo.length - 1] || {}).label, say: l.state.say || l.state.msg || null, ask: l.state.ask, sel: l.state.sel && Object.keys(l.state.sel).length }; }, P.a);
-  ok(r.m === null && r.cur === P.nx && r.u === P.u + 1, 'Sort: ⌫ takes the photo out of keeps and moves on, one undo step', [r, P]);
+  const P = await L(() => { const l = __l(), La = l.layout(), C = La.cells.filter(c => c.t === 'single'); const a = C[1], b = C[2]; l.setState({ open: null, marks: { ...l.state.marks, [a.id]: 'keep', [b.id]: 'keep' } }); l.go(a.id); l._dir = 1; return { a: a.id, b: b.id, pv: La.cells[a.i - 1].id, u: l.state.undo.length }; }); await wait(300);
+  await key('Backspace', 300); let r0 = await L(id => ({ m: __l().state.marks[id] || null, cur: __l().state.cur, u: __l().state.undo.length }), P.a);
+  ok(r0.m === 'keep' && r0.cur === P.pv && r0.u === P.u, 'Sort: ⌫ goes back, the keep stays', [r0, P]); await L(id => __l().go(id), P.a); await wait(300);
+  await key('Shift+Backspace', 300); let r = await L(id => { const l = __l(); return { m: l.state.marks[id] || null, cur: l.state.cur, u: l.state.undo.length, last: (l.state.undo[l.state.undo.length - 1] || {}).label, say: l.state.say || l.state.msg || null, ask: l.state.ask, sel: l.state.sel && Object.keys(l.state.sel).length }; }, P.a);
+  ok(r.m === null && r.cur === P.pv && r.u === P.u + 1, 'Sort: ⇧⌫ takes the photo out of keeps and goes back, one undo step', [r, P]);
   await key('Meta+z', 300); r = await L(id => __l().state.marks[id] || null, P.a); ok(r === 'keep', '…one ⌘Z keeps it again', r);
   await L(id => __l().go(id), P.a); await key('Slash', 300); await page.keyboard.type('river', { delay: 25 }); await wait(250); await key('Backspace', 200); await key('Backspace', 200);
   r = await L(id => { const l = __l(), a = l.state.ask; return { m: l.state.marks[id] || null, q: a && a.q }; }, P.a);
   ok(r.m === 'keep' && r.q === 'riv', 'with the caret in the ask line ⌫ edits the words, nothing is taken out', r);
   await L(() => __l().askEnd()); await wait(300);
   await L(ids => window.luminaCanvas.view('strip', ids), [P.a, P.b]); await wait(400);
-  await key('Backspace', 300); r = await L(([a, b]) => { const l = __l(), t = window.luminaCanvas.viewNow(); return { a: l.state.marks[a] || null, b: l.state.marks[b] || null, at: t && t.ids[t.at] }; }, [P.a, P.b]);
-  ok(r.a === null && r.b === 'keep' && r.at === P.b, 'strip: ⌫ takes it out of keeps and moves on, as R does', r);
-  await key('Escape', 300); await key('Meta+z', 300); r = await L(id => __l().state.marks[id] || null, P.a); ok(r === 'keep', '…one ⌘Z', r);
-  const kb = await page.waitForFunction(() => /R\s*⌫\s*not kept · (next|back)/i.test(document.querySelector('[data-lumina-root]').innerText), null, { timeout: 8000 }).then(() => true, () => false);
-  ok(kb, 'the key bar names ⌫ beside R (once the footer\'s word is gone)');  }
+  const sv = () => L(([a, b]) => { const l = __l(), t = window.luminaCanvas.viewNow(); return { a: l.state.marks[a] || null, b: l.state.marks[b] || null, at: t && t.ids[t.at] }; }, [P.a, P.b]);
+  await key('Enter', 300); r = await sv(); ok(r.a === 'keep' && r.b === 'keep' && r.at === P.b, 'strip: ⏎ goes on, nothing changes', r);
+  await key('Shift+Backspace', 300); r = await sv();
+  ok(r.a === 'keep' && r.b === null && r.at === P.a, 'strip: ⇧⌫ takes it out of keeps and goes back', r);
+  await key('Escape', 300); await key('Meta+z', 300); r = await L(id => __l().state.marks[id] || null, P.b); ok(r === 'keep', '…one ⌘Z', r);
+  const kb = await page.waitForFunction(() => /⇧\s*⌫\s*not kept · back/i.test(document.querySelector('[data-lumina-root]').innerText), null, { timeout: 8000 }).then(() => true, () => false);
+  ok(kb, 'the key bar names ⇧⌫ (once the footer\'s word is gone)');  }
 
 ok(!errors.length, 'no page errors', errors);
 await ctx.close(); await browser.close();

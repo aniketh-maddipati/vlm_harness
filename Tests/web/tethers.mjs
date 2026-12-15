@@ -102,7 +102,7 @@ try {
   dock.pending = shoot; await p2.evaluate(() => __lumina.openFolder());
   await p2.waitForFunction(() => { const l = __lumina.logic(); return l.real && l.real.length === 3 && !l.state.realLoad; }, null, { timeout: 60000 });
   await p2.evaluate(() => { const l = __lumina.logic(); l.setView('cull'); l.setState({ tour: null }); }); await p2.waitForTimeout(400);
-  for (let i = 0; i < 2; i++) { await p2.keyboard.press('Enter'); await p2.waitForTimeout(200); }
+  for (let i = 0; i < 2; i++) { await p2.keyboard.press('Shift+Enter'); await p2.waitForTimeout(200); }   /* ⇧⏎ keeps and goes on (Sort's keys, 2026-12-15) */
   await p2.evaluate(() => __lumina.command('stepSave')); await p2.waitForTimeout(1000);
   const look = () => p2.evaluate(() => { const q = s => document.querySelector(s), tx = s => { const e = q(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; }, all = s => [...document.querySelectorAll(s)];
     return { line: tx('[data-lumina="export-line"]'), srcs: all('[data-lumina="source-tile"]').map(e => [e.dataset.src, e.dataset.on]), to: tx('[data-lumina="tether-to"]'), un: !!q('[data-lumina="untether"]'),

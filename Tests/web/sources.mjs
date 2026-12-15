@@ -75,7 +75,7 @@ try {
   // Keep one photo in Sort, then come back to Open for the next source.
   await page.click('[data-lumina="open-shoot-pick"]'); await page.waitForTimeout(400);
   ok(await L(() => __lumina.logic().state.view) === 'cull', 'Sort is asked for with its button');
-  await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  await page.keyboard.press('Shift+Enter'); await page.waitForTimeout(400);
   const kept1 = await L(() => { const l = __lumina.logic(); return l.kept().map(id => l.data.byId[id].path).sort(); });
   ok(kept1.length === 1 && /^tripA\/DSC0/.test(kept1[0]), 'a photo of the first source is kept', kept1);
   await L(() => __lumina.logic().setView('import')); await page.waitForTimeout(400);

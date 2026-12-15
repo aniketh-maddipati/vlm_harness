@@ -159,25 +159,29 @@ for (const k of ['KeyD', 'KeyS', 'Shift+KeyS', 'KeyD', 'Meta+KeyZ', 'Meta+KeyZ']
 await wait(400); s = await sel();
 ok(s.done === q0.done && s.ord === 0 && s.cells === q0.cells && s.marks === q0.marks, 'D S ⇧S D ⌘Z ⌘Z with no pause ends where it began', [s.done, s.ord, s.cells === q0.cells]);
 
-// ⏎ and R carry on in the direction the cursor last moved: ← turns it round, → turns it forward; Q brings a removed photo back
+// ⏎ ⌫ and ⇧⏎ ⇧⌫ are inverse pairs; R carries on in the direction the cursor last moved; Q brings a removed photo back
 { await L(() => { const l = __l(), Lo = l.layout(), s = l.state; const row = Lo.rows.filter(r => r.cells.length >= 4 && r.cells.every(c => c.t === 'single') && !r.r.ids.some(id => s.marks[id]))[0] || Lo.rows.filter(r => r.cells.filter(c => c.t === 'single').length >= 4)[0]; const C = row.cells.filter(c => c.t === 'single'); window.__run = C.slice(0, 4).map(c => c.id); l.setState({ cur: window.__run[0], open: null }); }); await wait(250);
   /* facing right: the scroll that brought the run into view may have run upward, and the cursor faces the way the grid last moved: let that scroll end first */ { const el = () => L(() => __l().scrollRef.current.scrollTop); let a = await el(); for (let i = 0; i < 30; i++) { await wait(60); const b = await el(); if (b === a) break; a = b; } } await L(() => { __l()._dir = 1; });
   const run = await L(() => window.__run), at = async () => (await sel()).cur, kept = id => L(i => __l().state.marks[i] === 'keep', id);
   const adjacent = await L(() => { const C = __l().layout().cells, i = C.findIndex(c => c.id === window.__run[0]); return window.__run.every((id, k) => C[i + k] && C[i + k].id === id); });
   if (!adjacent) ok(false, 'found four singles side by side', run); else {
     const m0 = (await sel()).marks;
-    await key('Enter'); ok(await kept(run[0]) && await at() === run[1], '⏎ keeps and moves on to the right');
-    await key('ArrowRight'); await key('ArrowLeft'); ok(await at() === run[1], '→ then ← : the cursor is turned round');
-    await key('Enter'); ok(await kept(run[1]) && await at() === run[0], '⏎ now keeps and carries on to the left', await at());
-    await key('ArrowRight'); await key('ArrowRight'); await key('ArrowRight'); await key('ArrowLeft'); ok(await at() === run[2], 'on the third photo, facing left');
-    await key('Enter'); ok(await kept(run[2]) && await at() === run[1], '⏎ keeps the third, back to the second');
-    await page.keyboard.press('KeyR'); const ring = await L(() => [...document.querySelectorAll('[data-lumina-ring] > div')].map(n => n.getAnimations().map(x => [x.effect.getTiming().duration, Object.keys(x.effect.getKeyframes()[0]).includes('opacity')])).flat()); await wait(250);
+    /* Sort's ⏎ and ⌫ (owner 2026-12-15): ⏎ on, ⌫ back, neither keeps; ⇧⏎ keeps then goes on, ⇧⌫ takes out of keeps then goes back */
+    await key('Enter'); ok(!(await kept(run[0])) && await at() === run[1], '⏎ goes on to the next photo, nothing kept', await at());
+    await key('Backspace'); ok(!(await kept(run[0])) && await at() === run[0], '⌫ is its inverse: back, nothing kept', await at());
+    await key('Shift+Enter'); ok(await kept(run[0]) && await at() === run[1], '⇧⏎ keeps and goes on', await at());
+    await key('Shift+Enter'); ok(await kept(run[1]) && await at() === run[2], '⇧⏎ again: the second kept, on to the third', await at());
+    await key('Backspace'); ok(await at() === run[1] && await kept(run[1]), '⌫ back to the second: still kept', await at());
+    await page.keyboard.press('Shift+Backspace'); const ring = await L(() => [...document.querySelectorAll('[data-lumina-ring] > div')].map(n => n.getAnimations().map(x => [x.effect.getTiming().duration, Object.keys(x.effect.getKeyframes()[0]).includes('opacity')])).flat()); await wait(250);
     ok(ring.length === 1 && ring[0][0] === 120 && ring[0][1], 'un-keep plays the kept ring out over 120 ms, as it came in', ring);
     ok(await L(() => document.querySelectorAll('[data-lumina-ring]').length) === 0, 'and leaves nothing behind');
-    ok(!(await kept(run[1])) && await at() === run[0], 'R un-keeps going left the same way', await at());
+    ok(!(await kept(run[1])) && await kept(run[0]) && await at() === run[0], '⇧⌫ takes the second out of keeps and goes back: the inverse of its ⇧⏎', await at());
+    // R still carries on in the direction the cursor last moved: ← turns it round, → turns it forward; Q brings a removed photo back
+    await key('ArrowRight'); await key('Shift+Enter'); await key('ArrowLeft'); ok(await kept(run[1]) && await at() === run[1], '→ ⇧⏎ ←: the second kept again, the cursor on it facing left', await at());
+    await page.keyboard.press('KeyR'); await wait(250); ok(!(await kept(run[1])) && await at() === run[0], 'R un-keeps going left the same way', await at());
     await key('KeyQ'); ok(await kept(run[1]) && await at() === run[1], 'Q brings it back, cursor on it', await at());
-    await key('ArrowRight'); await key('KeyR'); ok(!(await kept(run[2])) && await at() === run[3], '→ turns it forward: R un-keeps and moves right', await at());
-    for (let i = 0; i < 6 && (await sel()).marks !== m0; i++) await key('Meta+KeyZ', 150);
+    await key('ArrowRight'); await key('KeyR'); ok(!(await kept(run[2])) && await at() === run[3], '→ turns it forward: R marks the third not kept and moves right', await at());
+    for (let i = 0; i < 12 && (await sel()).marks !== m0; i++) await key('Meta+KeyZ', 150);
     ok((await sel()).marks === m0, '⌘Z walks every one of those back'); }
   await L(() => { const l = __l(); l._dir = 1; l.setState({ cur: l.data.order[0] }); }); await wait(200); }
 
@@ -268,7 +272,7 @@ await L(() => __l().setState({ aim: 0, done: {}, ord: {}, tsz: 5 })); await wait
   ok(cut2.tiles > 0 && !cut2.bad.length, 'grid tiles and the picks tray fit the whole photo', cut2); }
 
 // taken out
-await L(() => { const l = __l(); l.setState({ cur: l.data.order[0] }); }); await key('Enter', 300);
+await L(() => { const l = __l(); l.setState({ cur: l.data.order[0] }); }); await key('Shift+Enter', 300);
 // the kept count is shown once: in the picks tray while it shows, in the footer when it doesn't (2026-11-30)
 const foot = await L(() => ['[data-lumina="tray-count"]', '[data-lumina="bar-lead"]', '[data-lumina="live"]'].map(q => (document.querySelector(q) || {}).textContent || '').filter(Boolean).join(' | '));
 ok(/\d/.test(foot) && !/automatic|picks only/.test(foot), 'the kept count (tray or footer) has no "0 automatic" or "⇧P picks only"', foot);
@@ -310,13 +314,13 @@ ok(JSON.stringify(s.sel) === JSON.stringify([trio[0], trio[1]].sort()) && boxCss
 await page.mouse.move(pc.x, pc.y, { steps: 6 }); await page.mouse.up(); await wait(200); s = await pick();
 ok(JSON.stringify(s.sel) === JSON.stringify(trio.slice().sort()) && !s.box && s.ds === 0 && s.cur === cur0 && !s.kept.length, 'on release the three stay selected: no system drag started, the cursor did not move, nothing was kept', s);
 const u0 = s.undo;
-await key('Enter', 250); s = await pick();
-ok(JSON.stringify(s.kept) === JSON.stringify(trio.slice().sort()) && s.undo === u0 + 1 && s.sel.length === 3 && s.cur === cur0, '⏎ keeps exactly the selected photos as one step; the selection and the cursor stay', s);
+await key('Shift+Enter', 250); s = await pick();
+ok(JSON.stringify(s.kept) === JSON.stringify(trio.slice().sort()) && s.undo === u0 + 1 && s.sel.length === 3 && s.cur === cur0, '⇧⏎ keeps exactly the selected photos as one step; the selection and the cursor stay', s);
 if (SHOTS) await page.screenshot({ path: SHOTS + '/pick-selection-kept.png' });
 await key('KeyR', 250); s = await pick();
 ok(!s.kept.length && s.undo === u0 + 2 && s.sel.length === 3, 'R un-keeps the same three as one step', s);
-await key('Enter', 250); await key('Meta+KeyZ', 250); s = await pick();
-ok(!s.kept.length, 'one ⌘Z un-keeps the three ⏎ kept', s);
+await key('Shift+Enter', 250); await key('Meta+KeyZ', 250); s = await pick();
+ok(!s.kept.length, 'one ⌘Z un-keeps the three ⇧⏎ kept', s);
 // ⌘A: the row, then every photo shown; it keeps nothing; Esc clears
 await L(id => __l().setState({ cur: id, sel: {} }), trio[0]); await wait(150);
 const rowIds = await L(() => { const l = __l(), c = l.curCell(); return { row: l.rowCells(c.ri).map(x => x.id).sort(), all: l.layout().cells.length }; });
@@ -358,26 +362,26 @@ ok(!s.done.length, '⌥-click on the only open row opens them all', s);
 await key('Meta+KeyZ', 400); s = await pick(); const backFolded = s.done.length;
 await key('Meta+KeyZ', 400); s = await pick();
 ok(backFolded === nRows - 1 && !s.done.length, 'each ⌥-click is one ⌘Z', { backFolded, now: s.done.length });
-// the tray mirrors the grid: ⏎ from a grid selection puts photos in, R from a tray selection takes them out
+// the tray mirrors the grid: ⇧⏎ from a grid selection puts photos in, R from a tray selection takes them out
 await L(id => { const l = __l(); l.setState({ cur: id }, () => l.follow(true)); }, trio[0]); await wait(400);
 const [qa, qc] = [await mid(trio[0]), await mid(trio[2])];
 await page.mouse.move(qa.x, qa.y); await page.mouse.down(); await page.mouse.move(qc.x, qc.y, { steps: 8 }); await page.mouse.up(); await wait(200);
-await key('Enter', 400); s = await pick();
+await key('Shift+Enter', 400); s = await pick();
 const tray = () => L(() => [...document.querySelectorAll('[data-tray]')].map(n => { const r = n.getBoundingClientRect(); return { id: n.dataset.tray, x: r.left + r.width / 2, y: r.top + r.height / 2, sel: n.getAttribute('aria-selected') }; }));
 let T = await tray();
-ok(s.kept.length === 3 && T.length === 3, 'grid → tray: ⏎ on the selection lands the three in the picks tray', { kept: s.kept.length, tray: T.length });
+ok(s.kept.length === 3 && T.length === 3, 'grid → tray: ⇧⏎ on the selection lands the three in the picks tray', { kept: s.kept.length, tray: T.length });
 await page.mouse.click(T[0].x, T[0].y); await wait(200);
-await page.keyboard.down('Meta'); await page.mouse.click(T[1].x, T[1].y); await page.keyboard.up('Meta'); await wait(1400); /* the toast from ⏎ has gone */ s = await pick(); T = await tray();
+await page.keyboard.down('Meta'); await page.mouse.click(T[1].x, T[1].y); await page.keyboard.up('Meta'); await wait(1400); /* the toast from ⇧⏎ has gone */ s = await pick(); T = await tray();
 ok(s.tsel.length === 2 && !s.sel.length && T.filter(t => t.sel === 'true').length === 2 && /^2 picks selected/.test(s.lead), 'tray: click one pick, ⌘-click another: two selected there, none in the grid', s);
 if (SHOTS) await page.screenshot({ path: SHOTS + '/pick-tray-selection.png' });
 const u2 = s.undo, gone = s.tsel.slice();
-await key('Enter', 200); s = await pick();
-ok(s.kept.length === 3 && s.undo === u2 && s.tsel.length === 2, 'tray: ⏎ on selected picks changes nothing (they are kept already)', s);
+await key('Shift+Enter', 200); s = await pick();
+ok(s.kept.length === 3 && s.undo === u2 && s.tsel.length === 2, 'tray: ⇧⏎ on selected picks changes nothing (they are kept already)', s);
 await key('KeyR', 400); s = await pick();
 ok(s.kept.length === 1 && s.undo === u2 + 1 && !s.tsel.length && gone.every(id => !s.kept.includes(id)) && s.sel.length === 2, 'tray → grid: R takes the two selected picks out as one step; they are now the grid\'s selection', s);
 await key('Meta+KeyZ', 400); s = await pick();
 ok(s.kept.length === 3, 'one ⌘Z brings the two back into the tray', s);
-// and the pair the other way round: R from the tray, ⏎ from the grid puts them back
+// and the pair the other way round: R from the tray, ⇧⏎ from the grid puts them back
 T = await tray(); await page.mouse.click(T[0].x, T[0].y); await page.keyboard.down('Shift'); await page.mouse.click(T[2].x, T[2].y); await page.keyboard.up('Shift'); await wait(200); s = await pick();
 ok(s.tsel.length === 3, 'tray: ⇧-click selects the range of picks', s);
 await key('Escape', 200); s = await pick();
@@ -390,8 +394,8 @@ await key('Meta+KeyA', 200); s = await pick();
 ok(s.tsel.length === 3 && !s.sel.length, 'tray: ⌘A selects every pick', s);
 await key('Backspace', 400); s = await pick();
 ok(!s.kept.length && s.sel.length === 3, 'tray: ⌫ takes the selected picks out, as R does', s);
-await key('Enter', 400); s = await pick();
-ok(s.kept.length === 3, 'grid: ⏎ on what R took out of the tray keeps them again', s);
+await key('Shift+Enter', 400); s = await pick();
+ok(s.kept.length === 3, 'grid: ⇧⏎ on what R took out of the tray keeps them again', s);
 await key('Escape', 200);
 // ⌥-drag moves a photo between the two: a pick out of the tray onto the grid un-keeps it, a photo onto the tray keeps it
 T = await tray(); const out1 = T[0].id, gm = await mid(trio[1]); let u3 = (await pick()).undo;
