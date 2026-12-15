@@ -133,6 +133,63 @@ class Qos(unittest.TestCase):
         self.assertGreater(int(out[1]), 4, "a child still in the background band (pri 4)")
 
 
+    def band(self, *how):
+        code = "import sys; sys.path.insert(0, sys.argv[1]); import verify; verify.normal_qos(); print(repr(verify.low_qos()))"
+        return subprocess.run([*how, sys.executable, "-c", code, os.path.join(ROOT, "Scripts")],
+                              capture_output=True, text=True, env=dict(os.environ)).stdout.strip()
+
+    def test_a_clamp_normal_qos_cannot_undo_is_seen(self):
+        # 2026-12-14: a "Standard" launchd job ran the whole check at utility QoS and the record said "normal"
+        self.assertEqual(self.band("/usr/sbin/taskpolicy", "-c", "utility"), "'utility'")
+
+    def test_the_agents_that_start_verify_are_not_clamped(self):
+        import validator
+        was = validator.repo, validator.ASKS
+        validator.repo, validator.ASKS = (lambda: TMP), os.path.join(TMP, "asks")
+        try:
+            agents = dict(validator.plists({}))
+        finally:
+            validator.repo, validator.ASKS = was
+        for label in (validator.LABEL, validator.HEART_LABEL):
+            self.assertEqual(agents[label]["ProcessType"], "Interactive", label)
+
+
+class Waiting(unittest.TestCase):
+    """Waiting for another suite set is not the run's time (2026-12-14: 1,297 of 2,700 s)."""
+
+    def run_sh(self, script, limit):
+        log = os.path.join(TMP, "w.log")
+        was, verify.VER, verify.Budget.spent = verify.VER, TMP, 0
+        try:
+            return verify.sh(["bash", "-c", script], limit, log)
+        finally:
+            verify.VER = was
+
+    def test_the_wait_does_not_count(self):
+        rc, secs = self.run_sh("echo 'waiting for the suite set running now (x): one at a time on this Mac'; sleep 9; "
+                               "echo 'suite lock taken after 9 s'; sleep 1", 5)
+        self.assertEqual(rc, 0, "cut while it only waited")
+        self.assertLess(secs, 6)
+        self.assertEqual(verify.Budget.spent, secs)
+
+    def test_the_work_does(self):
+        rc, _ = self.run_sh("echo 'suite lock taken after 1 s'; sleep 30", 3)
+        self.assertEqual(rc, 124)
+
+    def test_the_budget_runs_out_loud(self):
+        B = verify.Budget
+        was = B.limit, B.spent
+        try:
+            B.limit, B.spent = 0, 9999
+            self.assertEqual(B.left(1860), 1860)              # no budget given: no limit
+            B.limit, B.spent = 2700, 1500
+            self.assertEqual(B.left(1860), 1200)
+            B.spent = 2680
+            self.assertRaises(verify.OutOfTime, B.left, 600)  # unfinished, before anyone is blamed
+        finally:
+            B.limit, B.spent = was
+
+
 class Undo(unittest.TestCase):
     """revert(), then revert(undo=…) on a scratch hot/dev: the landing comes back, the trailers say so."""
 
