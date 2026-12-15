@@ -11,7 +11,7 @@
 (function (root) {
   'use strict';
   if (root.LuminaImport) return;   // the page's head can run a script twice: the first one holds the page
-  const PHONE = 'phone', CARD = 'card?', GAP = 4, FOOT = 20, TOP = 16, BIG = 420, LITTLE = 64, USUAL = 168, SIZE_KEY = 'lumina-import-pics';
+  const PHONE = 'phone', CARD = 'card?', GAP = 4, FOOT = 32, TOP = 28, BIG = 420, LITTLE = 64, USUAL = 168, SIZE_KEY = 'lumina-import-pics';
   const cl = (x, a, b) => Math.min(b, Math.max(a, x)), num = n => Math.round(n).toLocaleString('en-US'), plural = (n, w) => num(n) + ' ' + w + (n === 1 ? '' : 's');
   const CSS = `
 [data-imp="1"]{background:#181716!important;border-bottom-color:transparent!important}
@@ -111,20 +111,20 @@
 
   // ---------- the two parts: as wide as what is in them, never too narrow to read
   const mkPart = side => { const k = side === 'video' ? 'v' : 'p'; return { side, k, el: $('.li-part.' + k), box: $('.li-box.' + k), pics: [], on: 0, s: { x: S(0), y: S(0), w: S(0), h: S(0), o: S(0) } }; };
-  function metrics() { PAD = VW() < 620 ? 14 : 28; el.style.setProperty('--pad', PAD + 'px'); stacked = VW() < 700; }
+  function metrics() { PAD = VW() < 620 ? 20 : 40; el.style.setProperty('--pad', PAD + 'px'); stacked = VW() < 700; }
   // The squares: the phone, the sources, Add. As large as fits in one row, a quarter of the window at most; past the least size that
   // can be read the sources scroll sideways between the phone and Add, which stay. Add takes the width that is left.
   const squares = () => (pend ? [CARD] : []).concat(recent().filter(i => i !== PHONE));
-  function strip() { const W = VW() - 2 * PAD, g = VW() < 620 ? 8 : 14, n = squares().length, lo = VW() < 620 ? 92 : 124; let z = Math.min((W - g * (n + 1)) / (n + 2), el.clientHeight * 0.28, 224); const rolls = z < lo; if (rolls) { const k = Math.max(0, Math.floor((W - 2 * g - 2.4 * lo) / (lo + g))); z = (W - 2 * g - k * g) / (k + 2.4); } /* the next one shows by a half: there is more */ z = Math.floor(z); const x = PAD + z + (n ? g : 0), inner = n * z + Math.max(0, n - 1) * g, ax = rolls ? PAD + W - z : x + inner + g; return { z, g, x, w: rolls ? ax - g - x : inner, ax, aw: PAD + W - ax, rolls }; }
+  function strip() { const W = VW() - 2 * PAD, g = VW() < 620 ? 10 : 18, n = squares().length, lo = VW() < 620 ? 92 : 124; let z = Math.min((W - g * (n + 1)) / (n + 2), el.clientHeight * 0.28, 224); const rolls = z < lo; if (rolls) { const k = Math.max(0, Math.floor((W - 2 * g - 2.4 * lo) / (lo + g))); z = (W - 2 * g - k * g) / (k + 2.4); } /* the next one shows by a half: there is more */ z = Math.floor(z); const x = PAD + z + (n ? g : 0), inner = n * z + Math.max(0, n - 1) * g, ax = rolls ? PAD + W - z : x + inner + g; return { z, g, x, w: rolls ? ax - g - x : inner, ax, aw: PAD + W - ax, rolls }; }
   const gapY = () => Math.round(stacked ? 40 : cl(el.clientHeight * 0.095, 52, 88));   // room for the lines
-  function layout(now) { if (!el || !VW()) return; metrics(); Z = strip(); const W = VW() - 2 * PAD, T0 = ord.length || pend ? TOP + Z.z + gapY() : TOP, H = VH() - T0, n = total('photos'), v = total('video'), g = stacked ? 18 : 32, some = ord.length || pend; const L = { photos: n || (some && !v), video: v };
+  function layout(now) { if (!el || !VW()) return; metrics(); Z = strip(); const W = VW() - 2 * PAD, T0 = ord.length || pend ? TOP + Z.z + gapY() : TOP, H = VH() - T0, n = total('photos'), v = total('video'), g = stacked ? 26 : 48, some = ord.length || pend; const L = { photos: n || (some && !v), video: v };
     const r = n && v ? cl(n / (n + v), 0.3, 0.7) : 1, a = stacked ? (H - g) * (n && v ? cl(r, 0.4, 0.6) : 1) : (W - g) * r; let at = 0;
     for (const side of SIDES) { const P = PT[side], live = !!L[side]; if (live) { const full = !(n && v), len = full ? (stacked ? H : W) : side === 'photos' ? a : (stacked ? H : W) - g - a, G = stacked ? { x: PAD, y: T0 + at, w: W, h: len } : { x: PAD + at, y: T0, w: len, h: H }; at += len + g; const fresh = !P.on || now; for (const q in G) { if (fresh) { P.s[q].x = G[q]; P.s[q].v = 0; } P.s[q].t = G[q]; } P.L = G; } P.s.o.t = live ? 1 : 0; if (now) P.s.o.x = P.s.o.t; P.on = live ? 1 : 0; P.el.classList.toggle('none', !live); P.box.classList.toggle('none', !live); }
     const B = $('.li-strip'), M = $('.li-size'); el.style.setProperty('--z', Z.z + 'px'); B.classList.toggle('none', !some); B.style.left = Z.x + 'px'; B.style.width = Z.w + 'px'; B.style.height = Z.z + 'px'; B.style.gap = Z.g + 'px'; M.style.top = T0 + 8 + 'px';
     $('.li-hello').classList.toggle('on', !some); words(); place(now); compose(); wake(); }
   // a part's head, in whole numbers so the collage knows where it starts: title and one line. Side by side both titles are one size.
   const title = P => { const n = total(P.side), C = chosen(P.side), few = C && C.reduce((a, i) => a + cnt(i, P.side), 0) < n; return Math.min((P.L.w - (VW() < 900 ? 0 : 160)) / ((P.side === 'video' ? 5.6 : 6.6) * 0.5 + num(n).length * (few ? 0.8 : 0.52) + (few ? 0.9 : 0.35)), P.L.h / 8); };
-  function head(P) { const live = SIDES.map(s => PT[s]).filter(q => q.on && q.L), ts = Math.round(cl(Math.min(...(stacked ? [P] : live).map(title)), 24, 46)); return { ts, top: Math.round(ts * 1.12) + 4 + 24 + 12 }; }
+  function head(P) { const live = SIDES.map(s => PT[s]).filter(q => q.on && q.L), ts = Math.round(cl(Math.min(...(stacked ? [P] : live).map(title)), 24, 46)); return { ts, top: Math.round(ts * 1.12) + 4 + 24 + 18 }; }
 
   // ---------- tethers: a map with two lines. Every square drops into the one line of the side its files are on, so ten folders make
   // no more lines than one; the two are at heights of their own and the Video line passes over the other with a gap. One over the other,
@@ -251,6 +251,12 @@
       if (now - t0 > 12000 || (v.at && v.at.bad && k === 1) || (v.over && now - v.over > 600 && !L)) return drop(); requestAnimationFrame(draw); }; requestAnimationFrame(draw); }
   function drop() { const v = veil; if (!v) return; veil = null; removeEventListener('keydown', v.key, true); v.d.classList.add('out'); v.d.style.pointerEvents = 'none'; setTimeout(() => v.d.remove(), 160); }
   const under = (side, q) => PT[side].pics.find(p => p.show && q.x >= p.s.x.x && q.x < p.s.x.x + p.s.w.x && q.y >= p.s.y.x && q.y < p.s.y.x + p.s.h.x);
+  // The keys in the pictures (owner 2026-12-15: "add keyboard controls to import"): ↓ from the squares goes into the pictures, the
+  // arrows go to the nearest picture that way, Tab to the other part, ⏎ opens it in Sort as a click does, esc or ↑ off the top come back.
+  let kp = null; const kin = () => !!(kp && kp.show && kp.el && lamp === kp), shown = s => PT[s] && PT[s].on ? PT[s].pics.filter(p => p.show && p.el) : [], bx = p => ({ x: p.s.x.t, y: p.s.y.t, w: p.s.w.t, h: p.s.h.t });
+  function kset(p) { kp = p; light(null); light(p); }
+  function kfirst(side, y) { const L = shown(side); if (!L.length) return null; if (y == null) return L.slice().sort((a, b) => bx(a).y - bx(b).y || bx(a).x - bx(b).x)[0]; return L.slice().sort((a, b) => { const A = bx(a), B = bx(b), da = Math.max(0, A.y - y, y - A.y - A.h), db = Math.max(0, B.y - y, y - B.y - B.h); return da - db || A.x - B.x; })[0]; }
+  function kstep(d) { const c = bx(kp), h = d === 'Left' || d === 'Right', sg = d === 'Right' || d === 'Down' ? 1 : -1; let best = null, bs = Infinity; for (const p of shown(kp.vid ? 'video' : 'photos')) { if (p === kp) continue; const b = bx(p), along = sg * (h ? b.x + b.w / 2 - c.x - c.w / 2 : b.y + b.h / 2 - c.y - c.h / 2), lap = h ? Math.min(b.y + b.h, c.y + c.h) - Math.max(b.y, c.y) : Math.min(b.x + b.w, c.x + c.w) - Math.max(b.x, c.x), off = lap > 2 ? 0 : Math.abs(h ? b.y + b.h / 2 - c.y - c.h / 2 : b.x + b.w / 2 - c.x - c.w / 2); if (along <= 2) continue; const sc = along + 4 * off; if (sc < bs) { bs = sc; best = p; } } return best; }
   let lamp = null; function light(p) { if (p) over(p.src); if (lamp === p) return; if (lamp && lamp.el) lamp.el.classList.remove('at'); lamp = p || null; if (lamp && lamp.el) lamp.el.classList.add('at'); }
   // its own folder opens at it; with folders picked, all of those do
   function goTo(p) { const c = SRC.get(p.src), side = p.vid ? 'video' : 'photos', C = chosen(side); if (!c || !c.there) { say('not connected · plug it back in'); return false; } const ids = C && C.includes(p.src) ? C : [p.src]; ids.forEach(seen); light(null); lift(p); const v = veil, at = (v || {}).at = { id: p.src, name: c.name, rel: p.rel.replace(/^air:/, ''), air: /^air:/.test(p.rel) }, f = () => Promise.resolve(api.open(ids, side, 'cull', at)).catch(() => {}).then(() => { if (v) v.over = performance.now(); if (v && p.vid) v.over += 3000; });
@@ -301,6 +307,13 @@
     if (cmd) { const c = String(k).toLowerCase(); if (c === 'a') { sel = new Set(all); words(); compose(); return stop(); } if (c === 'z') { sh ? redo() : undo(); return stop(); } return false; }
     if (e.altKey) return false;
     if (ask) { if (k === 'Escape') { ask = null; words(); return stop(); } if (/^Arrow/.test(k) || k === 'Tab') { ask.side = k === 'ArrowLeft' || k === 'ArrowUp' ? 'photos' : k === 'Tab' ? (ask.side === 'video' ? 'photos' : 'video') : 'video'; words(); return stop(); } if (k === 'Enter' || k === ' ') { if (!e.repeat) go(ask.side); return stop(); } ask = null; words(); }
+    if (kin()) { const side = kp.vid ? 'video' : 'photos';
+      if (k === 'Enter') { if (!e.repeat) goTo(kp); return stop(); }
+      if (k === 'Escape') { kp = null; light(null); return stop(); }
+      if (k === 'Tab') { const o = shown(side === 'video' ? 'photos' : 'video').length ? (side === 'video' ? 'photos' : 'video') : null; if (o) kset(kfirst(o, bx(kp).y + bx(kp).h / 2)); return stop(); }
+      if (/^Arrow/.test(k)) { const d = k.slice(5), n = kstep(d); if (n) kset(n); else if (d === 'Up') { kp = null; light(null); } else if (d !== 'Down') { const o = d === 'Right' ? 'video' : 'photos'; if (o !== side && shown(o).length) kset(kfirst(o, bx(kp).y + bx(kp).h / 2)); } return stop(); } }
+    if (k === 'ArrowDown' && !sh) { const p = kfirst(shown('photos').length ? 'photos' : 'video'); if (p) { kset(p); return stop(); } }
+    if (k === 'ArrowUp' && !sh) return stop();
     if (k === 'Escape') { if (!sel.size) return false; sel.clear(); words(); compose(); return stop(); }
     if (k === 'Enter') { buf = ''; if (e.repeat) return stop(); if (cur && sel.size === 1 && hit(cur)) return stop(); if (!ord.length && pend) return hit(CARD), stop(); enter(); return stop(); }
     if (k === 'Backspace' || k === 'Delete') { remove(); return stop(); }
@@ -311,11 +324,11 @@
 
   let ro = null;
   function mount(host, a) { if (el === host) return; if (el) unmount(); if (!document.getElementById('li-css')) { const s = document.createElement('style'); s.id = 'li-css'; s.textContent = CSS; document.head.append(s); }
-    el = host; api = a; gen++; busy = 0; buf = ''; boot = true; flown = 0; A = mkAdd(); SRC = new Map(); PIC = new Map(); ord = []; pend = null; ask = null; peek = null; airN = 0; airRun = 0; R0 = []; FQ = []; fq = false; pz = null; pzg = 0; sel = new Set(); cur = null; drag = null; U = []; on = false; SQ = new Map(); hov = null; Z = { z: 0 }; el.innerHTML = SHELL; $('.li-strip').addEventListener('scroll', lines, { passive: true }); PT = { photos: mkPart('photos'), video: mkPart('video') }; SIDES.forEach(s => { PT[s].list = []; }); el.setAttribute('role', 'listbox'); el.setAttribute('aria-label', 'Folders and cards'); el.setAttribute('aria-multiselectable', 'true'); metrics(); knob(); el.classList.toggle('li-calm', calm()); place(true); drawAdd();
+    el = host; api = a; gen++; kp = null; busy = 0; buf = ''; boot = true; flown = 0; A = mkAdd(); SRC = new Map(); PIC = new Map(); ord = []; pend = null; ask = null; peek = null; airN = 0; airRun = 0; R0 = []; FQ = []; fq = false; pz = null; pzg = 0; sel = new Set(); cur = null; drag = null; U = []; on = false; SQ = new Map(); hov = null; Z = { z: 0 }; el.innerHTML = SHELL; $('.li-strip').addEventListener('scroll', lines, { passive: true }); PT = { photos: mkPart('photos'), video: mkPart('video') }; SIDES.forEach(s => { PT[s].list = []; }); el.setAttribute('role', 'listbox'); el.setAttribute('aria-label', 'Folders and cards'); el.setAttribute('aria-multiselectable', 'true'); metrics(); knob(); el.classList.toggle('li-calm', calm()); place(true); drawAdd();
     const B = $('.li-add'); B.addEventListener('focus', () => { if (A && B.matches(':focus-visible')) { A.key = 1; place(); } }); B.addEventListener('blur', () => { if (A) { A.key = 0; place(); } });
     if (!el.li) { el.li = 1; const h = f => e => { if (el === host) f(e); }; host.addEventListener('pointerdown', h(down)); host.addEventListener('pointermove', h(move)); host.addEventListener('pointerup', h(up)); host.addEventListener('pointercancel', h(up)); host.addEventListener('pointerleave', h(() => { if (A) { A.ptr = null; A.down = 0; place(); } SIDES.forEach(k => PT[k].el.classList.remove('hot')); light(null); over(null); if (!sizing) showSize(250); })); host.addEventListener('wheel', h(wheel), { passive: false }); for (const k in gesture) host.addEventListener(k, h(gesture[k]), { passive: false }); host.addEventListener('click', h(tap)); host.addEventListener('dblclick', h(twice)); }
     ro = new ResizeObserver(() => { if (el) { layout(); wake(); } }); ro.observe(el); words(); return refresh(true); }
   function unmount() { if (!el) return; gen++; lamp = null; if (ro) ro.disconnect(); el.innerHTML = ''; el = null; A = null; on = false; for (const i in LT) { clearTimeout(LT[i]); delete LT[i]; } clearTimeout(ut); clearTimeout(zt); clearTimeout(airT); }
-  root.LuminaImport = { mount, unmount, refresh, go, key, undo, words, airdrop, has: s => total(s) > 0, take: b => { if (!A || !!A.take === !!b) return; A.take = b ? 1 : 0; if (!b) kick(1.4); place(); },
+  root.LuminaImport = { mount, unmount, refresh, go, key, kin, undo, words, airdrop, has: s => total(s) > 0, take: b => { if (!A || !!A.take === !!b) return; A.take = b ? 1 : 0; if (!b) kick(1.4); place(); },
     here: () => !!el && el.isConnected, get on() { return !!el; }, going: () => !!veil, state: () => ({ t: ord.map(i => { const c = SRC.get(i); return { id: i, name: c.name, n: c.photos || 0, v: c.clips || 0, new: c.new || 0, kind: c.kind, facts: c.facts || null }; }), parts: SIDES.filter(s => PT[s].on).map(s => { const P = PT[s]; return { side: s, ...P.L, list: P.list, top: P.H && P.H.top, foot: P.foot, shown: P.pics.length, got: P.pics.filter(p => !p.wait || p.bad).length, rels: P.pics.map(p => p.src + '/' + p.rel) }; }), sel: [...sel], ask, size: NOW(), pinch: pz ? { z: pz.z, id: pz.p.src + '/' + pz.p.rel, g: pz.P.pin.g } : null, strip: { ...Z, ids: squares() }, guests, air: airN, add: A && { x: A.s.x.x, y: A.s.y.x, h: A.s.h.x, w: A.s.w.x, take: !!A.take, air: A.air || 0 }, moving: on, frames: frames.slice() }) };
 })(typeof window !== 'undefined' ? window : globalThis);

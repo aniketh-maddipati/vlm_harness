@@ -10,7 +10,7 @@ import { A, L, PICS, bridge, browser, fails, fresh, go, ok, page, pics, still, s
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'one-export-')), EXP = path.join(OUT, 'Exports'), ALB = path.join(OUT, 'Album'); fs.mkdirSync(EXP); fs.mkdirSync(ALB);
 const side = { n: 5, at: '1-5', name: 'Kyoto.fcpxml', event: 'Kyoto', ok: true, why: '', card: false, clips: '/Users/you/Pictures/Long', pics: Array.from({ length: 5 }, (_, i) => ({ u: PICS[i + 3], name: 'C000' + (i + 1) + '.MP4', a: 16 / 9 })) };
 const hold = { out: null, saves: [], slow: 0, fail: null }, was = bridge.handle.bind(bridge);
-let places = null; const basePlaces = async () => places || (places = { drives: [{ name: 'T7', path: OUT, granted: 'some', free: 64e10, total: 1e12 }], places: [{ name: 'Long', path: '/Users/you/Pictures/Long', kind: 'shoot' }, { name: 'Exports', path: EXP, kind: 'kept', free: 64e10 }, { name: 'Album', path: ALB, kind: 'kept', free: 2e11 }], saveTo: null, ask: false, home: '/Users/you' });
+let places = null; const basePlaces = async () => places || (places = { drives: [{ name: 'T7', path: OUT, granted: 'some', free: 64e10, total: 1e12 }], places: [{ name: 'Long', path: '/Users/you/Pictures/Long', kind: 'shoot' }, { name: 'Exports', path: EXP, kind: 'kept', free: 64e10 }, { name: 'Album', path: ALB, kind: 'kept', free: 2e11 }], saveTo: null, ask: true, home: '/Users/you' });   // a new Mac asks where each time
 bridge.handle = async m => {
   if (m.op === 'sideOut') { bridge.ops.push('sideOut:' + m.act); if (m.act === 'get') return hold.out; if (m.act === 'save') { hold.saves.push(m.dir); if (hold.slow) await wait(hold.slow); return hold.fail ? { ok: false, why: hold.fail } : { ok: true, path: (m.dir || side.clips) + '/Kyoto.fcpxml', name: 'Kyoto.fcpxml', folder: m.dir || side.clips, fc: true, why: '' }; } if (m.act === 'open') { hold.opened = true; return { ok: true }; } if (m.act === 'reveal') { hold.shown = true; return true; } }
   if (m.op === 'filesPlaces') return basePlaces();
@@ -34,7 +34,8 @@ await page.keyboard.press('Meta+4'); await there(); let s = await X();
 ok(kept > 0 && s.photos && s.photos.n === kept && !s.video, 'photos alone: one part, with the keeps counted', { kept, s });
 ok(await L(() => !document.querySelector('[data-lumina="save-dock"]') && !document.querySelector('[data-lumina="ask-orb-dock"]')), 'the old tiles and the ask button are not there');
 ok(fills(await boxes()), 'the keeps fill their part edge to edge', await boxes());
-ok(s.places.length === 3 && s.places[0].on, 'the folder the photos are in is the place to start with', s.places);
+ok(/asks where the JPEGs go/.test(s.go.c[0]) && /^Sidecars only$/.test(s.places[0].c), 'beside the originals with JPEGs on: said before ⏎, the JPEGs will ask where', { go: s.go.c, p: s.places[0].c });
+ok(s.places.length === 3 && s.places[0].on, 'a Mac that asks each time: here the folder the photos are in is the place to start with', s.places);
 await shot('export-photos');
 
 // ---------- both
@@ -56,7 +57,9 @@ await click('[data-l="kind-raw"]'); await calmX(); ok((await X()).photos.kinds[0
 ok(await L(() => getComputedStyle(document.querySelector('[data-l="set-details"]')).opacity) === '0', 'Details waits for the pointer'); await page.hover('[data-lumina="export"] .lx-part.v .lx-tt'); await wait(350); ok(await L(() => getComputedStyle(document.querySelector('[data-l="set-details"]')).opacity) === '1', 'and comes with it'); await page.mouse.move(700, 60);
 
 // ---------- one ⏎ saves both
-await wait(900); hold.slow = 500; bridge.ops = []; await L(() => { __l().state.seen = Object.fromEntries(__l().data.R.map(r => [r.id, true])); });
+await wait(900); await page.keyboard.press('Enter'); await wait(200); s = await X(); ok(s.go.arm && /again/.test(s.go.w) && /not looked at/.test(s.go.c[0]) && !hold.saves.length, 'rows not looked at: the square says so, nothing is saved yet', s.go);
+await wait(5300); ok(!(await X()).go.arm, 'and goes back to Export after 5 s');
+hold.slow = 500; bridge.ops = []; await L(() => { __l().state.seen = Object.fromEntries(__l().data.R.map(r => [r.id, true])); });
 await page.keyboard.press('Enter'); await wait(120); s = await X(); ok(/of|Saving/.test(s.go.n), 'the square says it is saving', s.go); await shot('export-run');
 // a save is one piece: the square never says Export again between the clips and the photos, however slow the Mac is
 await page.keyboard.press('Enter'); await page.waitForFunction(() => { const n = LuminaExport.state().go.n; (window.__said = window.__said || []).push(n); return /Done|Export/.test(n); }, null, { timeout: 20000 }); await calmX(); s = await X();
