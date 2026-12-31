@@ -120,6 +120,22 @@ for f, t in SWIFT.items():
             FAILS.append('%s: a networking API (%s): Lumina makes no network request (TRUST.md I5)' % (f, re.search(NET, line).group(0)))
         if re.search(r'\bNSLog\(|(?<![\w.])print\(|debugPrint\(', line):
             FAILS.append('%s: NSLog or print: log through LuminaLog, names and paths private (TRUST.md I8): %s' % (f, line.strip()[:100]))
+# The phone and Photos are read only (TRUST.md): the frameworks in named files, and none of the calls that change either.
+PHONE = {'Lumina/Sets/Core/' + n for n in ('PhoneTetherDevice.swift', 'PhoneBrowseDevice.swift', 'PhoneBrowseHost.swift')}
+for f, t in SWIFT.items():
+    if re.search(r'^import Photos\b', t, re.M) and f != 'Lumina/Sets/Core/MacPhotos.swift':
+        FAILS.append('%s: Photos outside MacPhotos.swift (TRUST.md: one reader, read only)' % f)
+    if re.search(r'^import ImageCaptureCore\b', t, re.M) and f not in PHONE:
+        FAILS.append('%s: ImageCaptureCore outside %s' % (f, ', '.join(sorted(PHONE))))
+    m = re.search(r'\b(performChanges\w*|PHAsset\w*ChangeRequest|PHAssetCreationRequest|PHContentEditingOutput|requestDeleteFiles|deleteAfterSuccessfulDownload|truncateAfterSuccessfulDownload|requestUploadFile|requestSendPTPCommand|requestTakePicture)\b', t)
+    if m:
+        FAILS.append('%s: %s: the phone and Photos are only ever read (TRUST.md)' % (f, m.group(0)))
+    # Photos may go online in one place: copying an original the user chose (MacPhotosLibrary.copy).
+    online = [m.start() for m in re.finditer(r'isNetworkAccessAllowed\s*=(?!\s*false\b)', t)]
+    if online:
+        at = [m.group(1) for m in re.finditer(r'^    (?:nonisolated |private |static )*func (\w+)', t[:online[0]], re.M)]
+        if f != 'Lumina/Sets/Core/MacPhotos.swift' or len(online) > 1 or at[-1:] != ['copy']:
+            FAILS.append('%s: Photos goes online outside MacPhotosLibrary.copy (TRUST.md)' % f)
 plumbing = read('Lumina/Sets/Web/plumbing.js')
 for n, line in enumerate(plumbing.split('\n'), 1):
     if re.search(r'(?:https?|wss?|ftp)://|\b(WebSocket|EventSource|XMLHttpRequest|RTCPeerConnection|importScripts)\b|sendBeacon', line):

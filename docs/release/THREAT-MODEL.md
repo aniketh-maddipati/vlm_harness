@@ -166,6 +166,23 @@ click the first time and none after.
 - Signing: the API key (`.p8`) and the notary profile stay outside the repo and off CI; releases
   are cut from one Mac by `Scripts/release.sh`, which refuses uncommitted changes.
 
+### T13 · Medium · The phone and the Photos library (Debug builds only, 2026-12-30)
+
+`phoneBrowse` and `macPhotos` reach far more private pictures than a folder the user picks.
+- **The page asks for a file nobody chose.** Ids are only taken from the list the Mac made; copies go to one folder, never a
+  card, never over a file. The page has no network (I5), so what it is shown stays here.
+- **macOS's own prompt is wide.** An app that looks for a phone is asked about as "access files on a removable volume", for all
+  of them, not for the phone (measured 2026-12-30). The sandbox still keeps cards and drives to the folders the user picked, and
+  Lumina looks for a phone only after `allow`.
+- **Another person's phone on the cable.** Seen, not read: each phone is let in once, by a click, and kept by a hash of its
+  serial number. Another phone waits.
+- **macOS gives no read-only grant for Photos.** Read only is held by the code: `trust_check.py` fails on any change request,
+  on a delete, upload or rename sent to a phone, and on Photos with the network allowed outside one function.
+- **Photos goes online for a copy.** An original only in iCloud is downloaded by Photos when the user copies it (the owner's
+  decision, 2026-12-30). Lumina opens no connection and sends nothing; browsing, thumbnails and matching stay offline.
+- **Before Release:** the owner's yes, the two keys in `Lumina-Sets.entitlements`, the usage text in the Release
+  configuration, the App Store privacy answers and the README.
+
 ## What already holds
 
 - Card and originals: `writeSidecar` accepts only `.xmp` inside the root, with links resolved, a RAW beside it, not on a card; copies are streamed, hashed twice and never overwrite (`SetsFileOps`, `SetsSidecarTests`, `SetsTrustTests`, `probe.sh fault`).
