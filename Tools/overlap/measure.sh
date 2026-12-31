@@ -3,11 +3,13 @@
 #   bash Tools/overlap/measure.sh phone     an iPhone on the cable: macOS / the phone may ask (Allow accessory, Trust)
 #   bash Tools/overlap/measure.sh photos    macOS asks for Photos ("Lumina Measure"); LUMINA_ASK=1 says someone is there to answer
 #   bash Tools/overlap/measure.sh both | speed     the phone's list against Photos; where the Photos list's time goes (after "photos" was allowed)
+#   LUMINA_FETCH=1 bash Tools/overlap/measure.sh fetch     downloads ONE photo, the smallest, from iCloud: the owner's yes each time
 # Copies a few files off the phone into the app's own temp folder and removes them. Changes nothing on the phone or in Photos.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 WHAT=${1:-phone}
 [ "$WHAT" != phone ] && [ "${LUMINA_ASK:-}" != 1 ] && { echo "$WHAT can raise macOS's prompt: set LUMINA_ASK=1 when the owner is there" >&2; exit 2; }
+[ "$WHAT" = fetch ] && [ "${LUMINA_FETCH:-}" != 1 ] && { echo "fetch downloads from iCloud: set LUMINA_FETCH=1 when the owner said yes" >&2; exit 2; }
 OUT=~/LuminaEvidence/phone-overlap; mkdir -p "$OUT"
 B=~/Library/Caches/com.lumina.dev/phone-measure; A="$B/Lumina Measure.app/Contents"; mkdir -p "$A/MacOS"
 C=Lumina/Sets/Core

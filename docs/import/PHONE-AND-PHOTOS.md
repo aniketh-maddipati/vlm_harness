@@ -64,12 +64,13 @@ Ordinary folders stay Import's. Its folders (cards left out) are what the marks 
 | ImageCaptureCore on macOS has no permission call of its own (iOS only) | SDK headers |
 | macOS has no read-only Photos grant: "add only" or everything | SDK headers |
 | With the network off, an original only in iCloud fails with its own error; it is not fetched | measured (242 of 242) |
-| **Downloading an original from iCloud on Copy**: time, progress, whether Photos keeps the original on the Mac after | **not measured**; tested on a fake |
+| Downloading an original from iCloud on Copy: one 13 KB JPEG in 0.5 s, whole, with progress (0.5, 1) | measured on one photo, 2026-12-30; **large files and clips not measured** |
+| **Photos keeps the downloaded original on this Mac afterwards**, in its own library, beside Lumina's copy: twice the disk space until macOS clears it | measured right after the copy; when macOS clears it is not known |
 | Photos' prompt: one, on the click on `allow`; remembered after that | measured on the owner's library, 2026-12-30 |
 | Listing 14,051 items: 20 to 25 s, about 1 ms each to name a file, no faster in parallel. The first 300 in 0.6 s | measured |
 | 24 thumbnails 0.2 s, with the network off | measured |
 | **Originals on this Mac: 0 of 242** sampled over 2019 to 2026, and 0 of 55 asked another way. All are only in iCloud | measured |
-| Asking whether an original is here: about 9 ms each (288 in 2.5 s) | measured; the answer "yes" only on a fake, this library has none |
+| Asking whether an original is here: about 9 ms each (288 in 2.5 s) | measured; right before and after a download (no, then yes) |
 
 `bash Tools/overlap/measure.sh phone` and `LUMINA_ASK=1 bash Tools/overlap/measure.sh photos` measure these again (the first changes nothing on the phone; the second raises Photos' prompt).
 

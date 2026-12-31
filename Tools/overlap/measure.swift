@@ -102,6 +102,21 @@ func both() async {
     if !gaps.isEmpty { say("  gaps where the size is there: \(gaps.joined(separator: ", "))") }
     d.stop()
 }
+/// Downloads ONE photo from iCloud, the smallest, through the app's own copy: only when the owner said so.
+func fetch() async {
+    let p = MacPhotosLibrary()
+    var l: [MacPhotos.Item] = []
+    await p.list { l += $0 }
+    guard let i = l.filter({ !$0.clip && $0.bytes > 0 }).min(by: { $0.bytes < $1.bytes }) else { say("no photo"); return }
+    say("the smallest photo: \(OverlapRule.ext(i.name)), \(i.bytes) bytes, original on this Mac before: \(await p.isHere(i.id))")
+    let u = tmp.appendingPathComponent(UUID().uuidString), t = Date()
+    var parts: [Double] = []
+    let got = await p.copy(i.id, to: u) { parts.append($0) }
+    let size = ((try? FileManager.default.attributesOfItem(atPath: u.path))?[.size] as? NSNumber)?.int64Value ?? 0
+    say("copy: \(got) in \(ms(t)), \(size) bytes, the size Photos gave: \(size == i.bytes), opens as a picture: \(CGImageSourceCreateWithURL(u as CFURL, nil).map { CGImageSourceGetCount($0) > 0 } ?? false), progress \(parts)")
+    try? FileManager.default.removeItem(at: u)
+    say("my copy removed: \(!FileManager.default.fileExists(atPath: u.path)); original on this Mac now: \(await p.isHere(i.id))")
+}
 /// Where the list's time goes.
 func speed() async {
     await Task.detached(priority: .userInitiated) {
@@ -132,6 +147,6 @@ func speed() async {
         await MainActor.run { lines.forEach(say) }
     }.value
 }
-Task { @MainActor in switch what { case "photos": await photos(); case "both": await both(); case "speed": await speed(); default: await phone() }; quit() }
+Task { @MainActor in switch what { case "photos": await photos(); case "both": await both(); case "speed": await speed(); case "fetch": await fetch(); default: await phone() }; quit() }
 DispatchQueue.main.asyncAfter(deadline: .now() + 60) { say("60 s are over"); quit() }
 RunLoop.main.run()
