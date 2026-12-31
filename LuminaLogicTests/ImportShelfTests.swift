@@ -94,4 +94,28 @@ final class ImportShelfTests: XCTestCase {
         _ = await s.look(id)
         for rel in ["notes.txt", "../Car cam/C0001.MP4", "/etc/hosts"] { let p = await s.pic(id, rel); XCTAssertNil(p, rel) }
     }
+
+    /// What a click on a square shows: every file by its path inside, and the clips grabbed as files with the camera's .XML.
+    func testTheFilesInsideAndTheClipsGrabbed() async throws {
+        try folder("Card/PRIVATE/M4ROOT/CLIP", ["C0001.MP4", "C0001M01.XML", "C0002.MP4"])
+        try folder("Card/DCIM/100MSDCF", ["DSC1.ARW"])
+        let s = shelf(), id = try XCTUnwrap(s.add(at("Card"), card: false)), answer = await s.files(id), f = try XCTUnwrap(answer)
+        XCTAssertEqual(f["photos"] as? [String], ["DCIM/100MSDCF/DSC1.ARW"])
+        XCTAssertEqual((f["clips"] as? [String])?.sorted(), ["PRIVATE/M4ROOT/CLIP/C0001.MP4", "PRIVATE/M4ROOT/CLIP/C0002.MP4"])
+        XCTAssertEqual(s.clips(id, ["PRIVATE/M4ROOT/CLIP/C0001.MP4", "../Car cam/C0001.MP4"]).map(\.lastPathComponent), ["C0001.MP4", "C0001M01.XML"], "only what the listing named")
+        try fm.removeItem(at: at("Card"))
+        let gone = await s.files(id)
+        XCTAssertNil(gone, "a card that is out")
+    }
+
+    func testAListingCutToWhatWasGrabbedKeepsItsSidecars() {
+        var l = SetsIngest.Listing(name: "Card")
+        l.files = [("Card/a/1.ARW", 1), ("Card/a/2.ARW", 1), ("Card/b/1.ARW", 1)]
+        l.xmp = [("Card/a/1.xmp", ""), ("Card/b/1.xmp", "")]
+        l.others = ["Card/a/1.JPG", "Card/a/2.JPG"]
+        SetsBridge.cut(&l, to: ["a/1.ARW"])
+        XCTAssertEqual(l.files.map(\.rel), ["Card/a/1.ARW"])
+        XCTAssertEqual(l.xmp.map(\.rel), ["Card/a/1.xmp"])
+        XCTAssertEqual(l.others, ["Card/a/1.JPG"])
+    }
 }

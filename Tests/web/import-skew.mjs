@@ -12,7 +12,7 @@ const fails = [], ok = (c, m, x) => { console.log((c ? 'ok   ' : 'FAIL ') + m + 
 const browser = await pw.chromium.launch(), page = await browser.newPage({ viewport: { width: 1440, height: 847 } }), errors = []; page.on('pageerror', e => errors.push(String(e)));
 const D = path.join(ROOT, 'design/handoff/lumina-cull/');
 await page.setContent('<!doctype html><style>html,body{margin:0;height:100%;background:#181716}</style><div id="h" data-lumina="import"></div>');
-for (const f of ['lumina-motion.js', 'lumina-import.js']) await page.addScriptTag({ content: fs.readFileSync(D + f, 'utf8') });
+for (const f of ['lumina-motion.js', 'lumina-files.js', 'lumina-import.js']) await page.addScriptTag({ content: fs.readFileSync(D + f, 'utf8') });
 await page.evaluate(() => {
   // shapes: what each source's pictures look like. A picture is drawn with its number so a screenshot can be read.
   const SH = { land: () => 1.5, port: () => 2 / 3, mix: i => [1.5, 2 / 3, 4 / 3, 0.75, 1.5, 16 / 9][i % 6], pano: () => 4.2, square: () => 1, tall: () => 0.36, phone: i => i % 5 ? 0.75 : 4 / 3, wide: () => 16 / 9, odd: i => [4.2, 0.36, 1, 1.5][i % 4] };

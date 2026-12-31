@@ -2,14 +2,14 @@
 // the rows are laid out at the next size, fingers at rest hold it, past one per row the photo opens, and past the smallest Import is
 // named and letting go there goes to it. Gesture events as the app's trackpad sends them, then ⌃ and the wheel.
 //   node Tests/web/sort-pinch.mjs          (SHOTS=dir for pictures). Video's half: Tests/web/skim-pinch-browser.mjs
-import { A, L, back, bridge, done, fresh, go, ok, page, pics, shot, sorted, st, still, wait, where } from './import-lib.mjs';
+import { A, L, back, bridge, done, fresh, go, ok, openPic, page, pics, shot, sorted, st, still, wait, where } from './import-lib.mjs';
 const key = k => page.keyboard.press(k), S = () => L(() => { const l = __l(), G = l.layout(); return { per: G.per, tsz: l.state.tsz, max: l.tszMax(), large: !!l.state.large, cur: l.state.cur, view: l.state.view, open: l.state.open || null, zl: l.state.zl || 1, left: document.querySelectorAll('[data-lumina="toward"]').length }; });
 const g = (type, scale, x, y) => L(([type, scale, x, y]) => { const e = new Event(type, { bubbles: true, cancelable: true }); Object.assign(e, { scale, clientX: x, clientY: y }); (document.elementFromPoint(x, y) || document.body).dispatchEvent(e); return e.defaultPrevented; }, [type, scale, x, y]);
 const tile = id => L(id => { const t = __l().scrollRef.current.querySelector('[data-tile="' + CSS.escape(id) + '"]'); if (!t) return null; const r = t.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }, id);
 const at = (x, y) => L(([x, y]) => { const e = document.elementFromPoint(x, y), t = e && e.closest('[data-tile]'); return t && t.dataset.tile; }, [x, y]), off = (r, x, y) => r ? Math.max(Math.abs(y - r.y - r.h / 2) / r.h, 0) * 2 : 9;
 
 bridge.shelfL = []; bridge.on('Long', 'Princeton', 'Kyoto'); await fresh(); await go(3); await pics(); await still();
-{ const t = await where('photos', 3); await page.mouse.click(t.x, t.y); await page.waitForFunction(() => __l().state.large && !document.getElementById('li-go'), null, { timeout: 15000 }); await wait(400); await key('Escape'); await wait(700); }
+{ const t = await where('photos', 3); await openPic(t.x, t.y); await page.waitForFunction(() => __l().state.large && !document.getElementById('li-go'), null, { timeout: 15000 }); await wait(400); await key('Escape'); await wait(700); }
 await L(() => { const l = __l(); l.setState({ open: null }); }); await wait(300); const home = await S(); ok(home.view === 'cull' && !home.large && home.per > 3, 'Sort, the grid', home);
 // a photo in the middle of the window that is not a stack
 const pick = async () => { const p = await L(() => { const l = __l(), el = l.scrollRef.current, b = el.getBoundingClientRect(), G = l.layout(), c = [...el.querySelectorAll('[data-tile]')].filter(t => G.cells[G.at[t.dataset.tile]].t === 'single').map(t => ({ id: t.dataset.tile, r: t.getBoundingClientRect() })).filter(t => t.r.top > b.top + 60 && t.r.bottom < b.bottom - 60).sort((p, q) => Math.abs(p.r.x + p.r.width / 2 - 640) + Math.abs(p.r.y - 380) - Math.abs(q.r.x + q.r.width / 2 - 640) - Math.abs(q.r.y - 380))[0]; return c && { id: c.id, x: c.r.x + c.r.width * 0.6, y: c.r.y + c.r.height * 0.4, w: c.r.width }; }); return p; };

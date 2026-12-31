@@ -127,9 +127,14 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var pendingKey: String?
     /// Folders dropped on the window (`dropped`), each waiting for the page's `openFolder { drop }`.
     private var pendingDrops: [URL] = []
+    /// Of those folders, the ones only some files were grabbed from (Import's tray): those files, by path inside the folder.
+    private var dropParts: [URL: Set<String>] = [:]
     /// The part of the open folder the page reads (from `pendingOnly`): the listing is cut to it, and the shoot has
     /// an id of its own and no recent (`IngestHandoff`). Nil for every folder the user opened in Pick itself.
     private var openOnly: Set<String>?
+    /// That part was grabbed in Import's tray: it keeps the folder's own id and session.
+    private var openedPart = false
+    private static let partKey = "import part"
     /// The cards, folders and files handed to the ingest page (its open panel and drops), Debug only: where its
     /// "<folder>/<file>" names are on disk.
     var ingestRoots: [URL] = []
@@ -443,7 +448,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         let place = SetsShootStore.id(for: url), volume = SetsFileOps.volumeID(url)
         // A recent's own id; else the shoot that is at this place; else a recent renamed or moved
         // here since (its bookmark follows it); else a new shoot.
-        let id = reopening ?? openOnly.map { IngestHandoff.subsetID(place: place, only: key.map { [$0] } ?? $0) } ?? shoots.index().first(where: { $0.currentPlace == place })?.id
+        openedPart = openOnly != nil && key == Self.partKey
+        let id = reopening ?? (openedPart ? nil : openOnly).map { IngestHandoff.subsetID(place: place, only: key.map { [$0] } ?? $0) } ?? shoots.index().first(where: { $0.currentPlace == place })?.id
             ?? access.movedShoot(to: url, volume: volume, in: shoots)?.id ?? shoots.shootID(at: place)
         // The bookmark the index keeps, made while the grant is fresh. The only one: there is no
         // second copy elsewhere.
@@ -466,7 +472,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// Folders dropped on Pick's window (`SetsDropWebView`): the page asks for each in turn (`openFolder { drop }`),
     /// and each joins the shoot that is open, or opens one. Read in place, as a folder picked in the panel is.
     func dropped(_ folders: [URL]) {
-        pendingDrops = Array(folders.prefix(16))
+        pendingDrops = Array(folders.prefix(16)); dropParts = [:]
         onEvent?("dropped \(pendingDrops.count) folder(s)")
         webView?.evaluateJavaScript("window.__lumina && __lumina.dropped(\(pendingDrops.count))", completionHandler: nil)
         if let done = onFolderBeside { Task { @MainActor in _ = await done(false) } }   // the drop is in: the panel beside Lumina goes
@@ -609,8 +615,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     /// The tiles the open shoot came from, and its id: after a visit to Video the same folders open again, not only the first.
-    private var shelfShoot: (ids: [String], id: String)?
-    private var shelfAsked: [String]?
+    private var shelfShoot: (ids: [String], only: [String: [String]], id: String)?
+    private var shelfAsked: (ids: [String], only: [String: [String]])?
     private var shelfVideo: Set<String> = []
     private var shelfVideoAir: Set<String> = []
     /// The clip clicked on Import: Video opens with it up (`SetsWindowController` hands it over once).
@@ -620,7 +626,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     func reopenShelf(_ id: String) -> Bool {
         guard let s = shelfShoot, s.id == id else { return false }
-        webView?.evaluateJavaScript("window.__lumina && __lumina.shelfOpen(\(Self.json(s.ids)))", completionHandler: nil)
+        webView?.evaluateJavaScript("window.__lumina && __lumina.shelfOpen(\(Self.json(s.ids)), \(Self.json(s.only)))", completionHandler: nil)
         return true
     }
 
@@ -760,7 +766,8 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "arrivals": return await shelfArrivals(body)
         case "pic":
             guard let rel = body["rel"] as? String else { return NSNull() }
-            return await shelf.pic(id, rel) as Any? ?? NSNull()
+            return await shelf.pic(id, rel, large: body["large"] as? Bool == true) as Any? ?? NSNull()
+        case "files": return await shelf.files(id) as Any? ?? NSNull()
         case "remove": shelf.remove(id); return true
         case "restore": shelf.restore(id); return true
         case "order": shelf.order(body["ids"] as? [String] ?? []); return true
@@ -771,24 +778,31 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "open":
             // The first folder is the shoot's own: the one longest on the page, whatever order the tiles are in now, so the
             // same folders always come back to the same decisions.
-            let ids = body["ids"] as? [String] ?? []
-            var urls = shelf.sources.filter { ids.contains($0.id) }.sorted { $0.added < $1.added }.compactMap { shelf.url($0.id) }
+            // `only`: of these, just the files grabbed (paths inside them, `ImportShelf.files`); a source it leaves out goes whole.
+            let ids = body["ids"] as? [String] ?? [], only = body["only"] as? [String: [String]] ?? [:]
+            let from = shelf.sources.filter { ids.contains($0.id) }.sorted { $0.added < $1.added }
+            var urls = from.compactMap { shelf.url($0.id) }
             if body["video"] as? Bool == true {
                 videoAt = body["at"] as? String
-                let drops = shelf.arrivals(ids, clips: true)
+                urls = []
+                for s in from { if let part = only[s.id] { urls += shelf.clips(s.id, part) } else if let u = shelf.url(s.id) { urls.append(u) } }
+                let drops = shelf.arrivals(ids, clips: true, only: only)
                 if ids == [AirdropSort.phone] { urls = [] }
                 urls += drops.compactMap { shelf.air.url($0) }
                 guard !urls.isEmpty else { return 0 }
                 if Set(drops) != shelfVideoAir { shelfVideo = [] }
                 shelfVideoAir = Set(drops)
                 // The same folders again: back to the clips as they were left, not opened afresh.
-                if shelfVideo == Set(ids), videoHeld?() == true { onSwitchPage?(.skim) } else { onSideClips?(urls, true, nil) }
-                shelfVideo = Set(ids)
+                let what = Set(ids.map { $0 + (only[$0].map { "|" + $0.sorted().joined(separator: "\n") } ?? "") })
+                if shelfVideo == what, videoHeld?() == true { onSwitchPage?(.skim) } else { onSideClips?(urls, true, nil) }
+                shelfVideo = what
                 return urls.count
             }
             guard !urls.isEmpty else { return 0 }
-            shelfAsked = body["all"] as? [String] ?? ids
+            shelfAsked = (body["all"] as? [String] ?? ids, only)
             pendingDrops = Array(urls.prefix(64))
+            dropParts = [:]
+            for s in from { if let u = shelf.url(s.id), let part = only[s.id] { dropParts[u] = Set(part.filter { !$0.hasPrefix(ImportShelf.drop) }) } }
             return pendingDrops.count
         default: return NSNull()
         }
@@ -798,9 +812,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// (`addSource`), or, with nothing else open (`alone`), a shoot of their own that keeps its decisions as more arrive.
     private func shelfArrivals(_ body: [String: Any]) async -> Any {
         let ids = body["ids"] as? [String] ?? [], have = Set(body["have"] as? [String] ?? [])
-        let names = shelf.arrivals(ids, clips: false), only = Set(names)
+        let names = shelf.arrivals(ids, clips: false, only: body["only"] as? [String: [String]] ?? [:]), only = Set(names)
         guard let folder = shelf.air.folder, !only.subtracting(have).isEmpty else { return NSNull() }
-        shelfAsked = ids
+        shelfAsked = (ids, body["only"] as? [String: [String]] ?? [:])
         let sidecarBytes = SetsIngest.Limits().sidecarBytes, alone = body["alone"] as? Bool == true
         if alone {
             pendingSource = folder; pendingShoot = nil; pendingOnly = only; pendingKey = "import airdrops"
@@ -942,11 +956,14 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             // `drop`: the next folder dropped on the window, in place of the panel (none waiting answers as a cancel).
             if body["drop"] as? Bool == true, body["at"] == nil {
                 guard !pendingDrops.isEmpty else { return (NSNull(), nil) }
-                let url = pendingDrops.removeFirst()
+                let url = pendingDrops.removeFirst(), part = dropParts.removeValue(forKey: url)
                 if body["add"] as? Bool == true, let shoot = lastOpened, ingest.root(named: shoot.lastPathComponent) != nil {
-                    return (await addSource(url, to: shoot), nil)
+                    return (await addSource(url, to: shoot, only: part), nil)
                 }
-                pendingSource = url; pendingShoot = nil; pendingOnly = nil
+                // Some of a folder's files are that folder's own shoot: decisions made on a part are there when the rest is opened,
+                // and the session keeps those of the photos left out.
+                pendingSource = url; pendingShoot = nil; pendingOnly = part
+                if part != nil { pendingKey = Self.partKey }
             }
             if body["add"] as? Bool == true, body["at"] == nil, pendingSource == nil, let shoot = lastOpened, ingest.root(named: shoot.lastPathComponent) != nil {
                 guard let picked = await chooser.chooseSource(allowsDirectories: true) else { return (NSNull(), nil) }
@@ -991,16 +1008,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             deniedFolder = nil
             onEvent?("listed \(listing.files.count) ARW + \(listing.xmp.count) xmp + \(listing.others.count) other\(listing.skippedXmp.isEmpty ? "" : " · \(listing.skippedXmp.count) xmp over 1 MB skipped")\(listing.onCard ? " (card)" : "") in \(Int(Date().timeIntervalSince(t0) * 1000)) ms · \(ingest.workers) readers")
             if let only = openOnly, url == lastOpened {
-                // Lumina Ingest's Open in Pick for part of a folder: only those files, their sidecars and twins.
-                // The listing names files "<folder>/<path>"; the hand-over, by the path inside the folder.
-                let stems = IngestHandoff.stems(only), n = listing.name.count + 1
-                let file = { (r: String) in only.contains(String(r.dropFirst(n))) }, twin = { (r: String) in IngestHandoff.isTwin(String(r.dropFirst(n)), of: stems) }
-                listing.files = listing.files.filter { file($0.rel) }
-                listing.xmp = listing.xmp.filter { twin($0.rel) }
-                listing.others = listing.others.filter(twin)
-                listing.skippedXmp = listing.skippedXmp.filter(twin)
-                listing.unreadableXmp = listing.unreadableXmp.filter(twin)
-                onEvent?("only \(listing.files.count) of the folder's files (Lumina Ingest)")
+                // Lumina Ingest's Open in Pick for part of a folder, or Import's tray: only those files, their sidecars and twins.
+                Self.cut(&listing, to: only)
+                onEvent?("only \(listing.files.count) of the folder's files")
             }
             noteClips(url, listing)
             if openOnly == nil { shelve(url) }
@@ -1462,7 +1472,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             let session = shoots.session(id).flatMap { String(data: $0, encoding: .utf8) }
             // The shoot header: the decoder map per body (measured once, at .utility) and the pin.
             shootId = id
-            if let ids = shelfAsked { shelfShoot = (ids, id); shelfAsked = nil } else if shelfShoot?.id != id { shelfShoot = nil }
+            if let a = shelfAsked { shelfShoot = (a.ids, a.only, id); shelfAsked = nil } else if shelfShoot?.id != id { shelfShoot = nil }
             if let kept = shoots.signals(id).flatMap(SetsSignals.Kept.decode) { signals.seed(kept) }
             #if DEBUG
             if let kept = shoots.askIndex(id) { askIndex.seed(kept) }
@@ -2291,6 +2301,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "reopenCurrent":
             // The card with the open shoot came back after a read it cut short: read it again.
             guard let url = lastOpened, FileManager.default.fileExists(atPath: url.path) else { return (false, nil) }
+            if openedPart { pendingKey = Self.partKey }
             open(url, only: openOnly)
             return (true, nil)
         case "report":
@@ -3186,13 +3197,25 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     /// its files answer under "<shoot>/+<name>/…" (`SetsIngest.mount`), held readable until another shoot opens.
     /// For this run only: the shoot reopened later reads its own folder, and decisions made on the added photos stay
     /// in its session for when the source is added again.
-    private func addSource(_ url: URL, to shoot: URL) async -> Any {
+    /// A listing cut to `only`. It names files "<folder>/<path>"; `only`, by the path inside the folder.
+    static func cut(_ listing: inout SetsIngest.Listing, to only: Set<String>) {
+        let stems = IngestHandoff.stems(only), n = listing.name.count + 1
+        let twin = { (r: String) in IngestHandoff.isTwin(String(r.dropFirst(n)), of: stems) }
+        listing.files = listing.files.filter { only.contains(String($0.rel.dropFirst(n))) }
+        listing.xmp = listing.xmp.filter { twin($0.rel) }
+        listing.others = listing.others.filter(twin)
+        listing.skippedXmp = listing.skippedXmp.filter(twin)
+        listing.unreadableXmp = listing.unreadableXmp.filter(twin)
+    }
+
+    private func addSource(_ url: URL, to shoot: URL, only: Set<String>? = nil) async -> Any {
         let root = shoot.lastPathComponent
         if url.standardizedFileURL.path == shoot.standardizedFileURL.path { return ["refused": true, "why": "that folder is this shoot already"] as [String: Any] }
-        let (denied, listing) = await Task.detached(priority: .userInitiated) { () -> (Bool, SetsIngest.Listing) in
+        var (denied, listing) = await Task.detached(priority: .userInitiated) { () -> (Bool, SetsIngest.Listing) in
             if SetsIngest.accessDenied(url) { return (true, SetsIngest.Listing(name: url.lastPathComponent)) }
             return (false, SetsIngest.list(url))
         }.value
+        if let only { Self.cut(&listing, to: only) }
         if denied { return ["refused": true, "why": "Lumina can't read that folder"] as [String: Any] }
         if listing.stopped != nil { return ["refused": true, "why": "that folder is too big to add whole · add a folder inside it"] as [String: Any] }
         noteClips(url, listing)

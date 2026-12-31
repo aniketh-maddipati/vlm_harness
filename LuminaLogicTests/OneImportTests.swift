@@ -98,6 +98,50 @@ final class OneImportTests: XCTestCase {
         try await until("both folders again") { await self.photos() == 6 }
     }
 
+    /// Import's tray: a click on a square shows what is inside, and only what is left in the tray opens, on either side.
+    func testOnlyWhatWasGrabbedOpens() async throws {
+        let both = dir.appendingPathComponent("Both")
+        try FileManager.default.createDirectory(at: both.appendingPathComponent("DCIM/100MSDCF"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: both.appendingPathComponent("PRIVATE/M4ROOT/CLIP"), withIntermediateDirectories: true)
+        for i in 1...4 { try Self.raw(second: i).write(to: both.appendingPathComponent("DCIM/100MSDCF/DSC0000\(i).ARW")) }
+        for i in 1...3 { try await Self.clip(both.appendingPathComponent("PRIVATE/M4ROOT/CLIP/C000\(i).MP4")) }
+        try await until("Photos is ready") { await self.js("!!(window.__lumina && __lumina.logic() && __lumina.logic().__luminaPlumbed && window.LuminaImport && LuminaImport.on)") as? Bool == true }
+        controller.bridge.dropped([both])
+        try await until("its square") { await self.js("LuminaImport.state().t.map(t => t.n + ' ' + t.v).join()") as? String == "4 3" }
+        _ = await js("LuminaFiles.show(LuminaImport.state().t[0].id), true")
+        try await until("everything in it, grabbed") { await self.js("LuminaFiles.state().got.length") as? Int == 7 }
+        let opened = await js("__lumina.inspect().real") as? Int
+        XCTAssertEqual(opened, 0, "looking opens nothing")
+        // Take out one photo and one clip.
+        let letGo = "(n => { const e = [...document.querySelectorAll('.lf-t')].find(e => e.title === n), s = document.querySelector('.lf-s'); s.setPointerCapture = () => {}; for (const t of ['pointerdown', 'pointerup']) e.dispatchEvent(new PointerEvent(t, { bubbles: true, button: 0, clientX: 5, clientY: 5 })); return LuminaFiles.state().got.length; })"
+        let six = await js(letGo + "('DSC00002.ARW')") as? Int
+        XCTAssertEqual(six, 6)
+        _ = await js("document.querySelector('.lf-s').scrollTop = 1e6, true")
+        try await until("the clips in view") { await self.js("[...document.querySelectorAll('.lf-t')].some(e => e.title === 'C0002.MP4')") as? Bool == true }
+        let five = await js(letGo + "('C0002.MP4')") as? Int
+        XCTAssertEqual(five, 5)
+        _ = await js("document.querySelector('.lf-tray button.p').click(), true")
+        try await until("three photos") { await self.photos() == 3 }
+        let names = await js("__lumina.logic().real.map(p => p.path.slice(-5, -4)).sort().join('')") as? String
+        XCTAssertEqual(names, "134")
+        _ = await js("(l => { l.setState({ marks: { [l.data.order[0]]: 'keep' } }); return true; })(__lumina.logic())")
+        try await Task.sleep(for: .seconds(1.5))
+        _ = await js("LuminaImport.on || __lumina.logic().setView('import'), true")
+        try await until("the tray, as it was") { await self.js("window.LuminaImport.on && LuminaImport.state().t.length === 1 && LuminaFiles.state().got.length") as? Int == 5 }
+        _ = await js("document.querySelector('.lf-tray button.v').click(), true")
+        try await until("two clips in Video") { await self.clips() == 2 }
+        _ = await js("luminaSwitch.go('photos'), true")
+        try await until("the same three photos, not the whole folder") { await self.photos() == 3 }
+        try await until("read through") { await self.js("!__lumina.logic().state.realLoad") as? Bool == true }
+        try await Task.sleep(for: .seconds(1))
+        // The whole folder: what was decided on the part is there.
+        _ = await js("LuminaImport.on || __lumina.logic().setView('import'), true")
+        try await until("Import once more") { await self.js("window.LuminaImport.on && LuminaImport.state().t.length === 1") as? Bool == true }
+        _ = await js("document.querySelector('.li-part.p .li-tt').click(), true")
+        try await until("all four photos") { await self.photos() == 4 }
+        try await until("with the keep") { await self.js("Object.keys(__lumina.logic().state.marks || {}).length") as? Int == 1 }
+    }
+
     /// AirDrops sorted into a folder open with it, one that comes later joins the same shoot, and the files stay where they landed.
     func testAirDropsOpenWithTheirFolderAndJoinIt() async throws {
         let trip = dir.appendingPathComponent("Trip"), down = dir.appendingPathComponent("Landing")

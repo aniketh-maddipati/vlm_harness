@@ -104,7 +104,7 @@ touches() {
     */lumina-canvas.js)                 names_where "$CANVAS_RE" ;;
     */lumina-motion.js)                 names_where "$CANVAS_RE"; echo skim-grade-browser; echo skim-grade-sort; echo skim-interrupt; echo skim-reduced-motion ;;   # Skim loads it too (docs/motion/MOTION.md)
     */lumina-ask.js)                    names_where "$ASK_RE" ;;
-    */lumina-import.js)                 names_where '^(import-[a-z]+|sort-pinch|nav-home)$' ;;
+    */lumina-import.js|*/lumina-files.js) names_where '^(import-[a-z]+|sort-pinch|nav-home)$' ;;
     */"Lumina Sets v12.dc.html")        names_where "$STILLS_RE" ;;
     */"Lumina Edit v23.dc.html")        names_where "$EDIT_RE"; echo slider-cal.test ;;
     */lumina-core-v4.js|*/lumina-v4-data.js|*/lumina-measure.js) names_where "$STILLS_RE"; echo lumina-core-v4.test ;;

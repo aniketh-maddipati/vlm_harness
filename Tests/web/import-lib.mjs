@@ -44,14 +44,15 @@ export class B extends Bridge {
         case 'panel': this.on('Late'); return ['Late'];
         case 'card': this.waitCard = null; this.on('Untitled'); return 'Untitled';
         case 'look': if (m.id === 'phone') return this.withAir('phone', { photos: 0, clips: 0, pics: [], vids: [] }); if (this.slow) await new Promise(r => setTimeout(r, this.slow)); if (this.denied_.has(m.id)) return { why: 'denied' }; { const r = this.survey(m.id); s.photos = r.photos; s.clips = r.clips; return this.withAir(m.id, r); }
+        case 'files': { if (this.slow) await new Promise(r => setTimeout(r, this.slow)); if (this.denied_.has(m.id)) return { why: 'denied' }; const A = this.in(m.id).map(a => 'air:' + a.name); if (m.id === 'phone') return { photos: A, clips: [] }; const L = list(at(m.id)), cut = L.name.length + 1; return { photos: L.files.map(f => f.rel.slice(cut)).concat(A), clips: L.others.filter(isClip).map(x => x.slice(cut)) }; }
         case 'pic': { const i = (parseInt((m.rel.match(/\d+/g) || [0]).pop(), 10) || 0) % 12; return { u: PICS[i], a: isClip(m.rel) ? 16 / 9 : 1.5, day: '2026-10-' + String(9 + i % 4).padStart(2, '0') }; }
         case 'remove': this.off[m.id] = s; this.shelfL = this.shelfL.filter(x => x !== s); return true;
         case 'restore': if (this.off[m.id]) this.shelfL.push(this.off[m.id]); return true;
         case 'order': this.ordered = m.ids; this.shelfL.sort((a, b) => m.ids.indexOf(a.id) - m.ids.indexOf(b.id)); return true;
         case 'cover': this.covered = m; return true;
-        case 'open': this.opened = m; if (m.video) return m.ids.length; this.drops = m.ids.map(at); return m.ids.length; } }
-    if (m.op === 'openFolder' && m.drop) { const d = this.drops.shift(); if (!d) return null; if (!m.add) { this.pending = d; return super.handle(m); }
-      const L = list(d), root = path.basename(this.current), cut = L.name.length + 1, u = r => root + '/+' + path.basename(d) + '/' + r.slice(cut); this.roots[root + '/+' + path.basename(d)] = d;
+        case 'open': this.opened = m; if (m.video) return m.ids.length; this.drops = m.ids.map(at); this.parts = m.only || {}; return m.ids.length; } }
+    if (m.op === 'openFolder' && m.drop) { const d = this.drops.shift(); if (!d) return null; const part = (this.parts || {})[path.basename(d)], cutTo = L => { if (!part || !L || !L.files) return L; const n = L.name.length + 1; return { ...L, files: L.files.filter(f => part.includes(f.rel.slice(n))) }; }; if (!m.add) { this.pending = d; return cutTo(await super.handle(m)); }
+      const L = cutTo(list(d)), root = path.basename(this.current), cut = L.name.length + 1, u = r => root + '/+' + path.basename(d) + '/' + r.slice(cut); this.roots[root + '/+' + path.basename(d)] = d;
       return { ...L, name: root, files: L.files.map(f => ({ ...f, rel: u(f.rel) })), xmp: [], others: L.others.map(u), add: true, source: path.basename(d) }; }
     return super.handle(m);
   }
@@ -70,6 +71,8 @@ export const text = q => L(q => { const e = document.querySelector(q); return e 
 // the middle of the picture of `rel` (or of the first picture of a folder), on the screen
 export const pictures = () => L(() => { const s = LuminaImport.state(), H = document.querySelector('[data-lumina="import"]').getBoundingClientRect(); return s.parts.flatMap(p => p.rels.map(r => { const i = r.indexOf('/'); return { side: p.side, src: r.slice(0, i), rel: r.slice(i + 1) }; })); });
 export const where = (side, k) => L(([side, k]) => { const s = LuminaImport.state().parts.find(p => p.side === side), b = document.querySelector('.li-box.' + (side === 'video' ? 'v' : 'p')).getBoundingClientRect(); const P = [...document.querySelectorAll(side === 'video' ? '.li-p.v' : '.li-p:not(.v)')].filter(e => +e.style.opacity > 0.9).map(e => e.getBoundingClientRect()).filter(r => r.x >= b.x - 2).sort((x, y) => Math.round((x.y - y.y) / 8) || x.x - y.x)[k]; return { x: P.x + P.width / 2, y: P.y + P.height / 2, rel: s.rels[k], w: P.width, h: P.height }; }, [side, k]);
+// A picture pinched past the largest: it opens itself in Sort (a click shows what is inside its folder instead)
+export const openPic = (x, y) => L(([x, y]) => { for (const [type, scale] of [['gesturestart', 1], ['gesturechange', 30], ['gestureend', 30]]) { const e = new Event(type, { bubbles: true, cancelable: true }); Object.assign(e, { scale, clientX: x, clientY: y }); (document.elementFromPoint(x, y) || document.body).dispatchEvent(e); } }, [x, y]);
 export const note = () => L(() => (document.querySelector('[data-lumina="import-note"]') || {}).textContent || ''), sorted = n => page.waitForFunction(n => __l().state.view === 'cull' && (__l().real || []).length === n && !__l().state.realLoad, n, { timeout: 25000 });
 export const back = async () => { await page.keyboard.press('Meta+1'); await page.waitForFunction(() => window.LuminaImport.on && LuminaImport.state().t.length > 0 && LuminaImport.state().parts.every(p => p.got >= p.shown), null, { timeout: 9000 }); await wait(300); await still(); };
 // every frame from now on: is the picture on its way up, where Sort's large photo is, and which photo it is

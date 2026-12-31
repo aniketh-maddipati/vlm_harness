@@ -222,6 +222,27 @@ final class ImportShelf {
                 "air": Dictionary(a.prefix(64).map { (Self.drop + $0.name, ["new": $0.new, "maybe": $0.maybe] as [String: Any]) }, uniquingKeysWith: { x, _ in x })]
     }
 
+    /// Every photo and clip of a source, by its path inside it, AirDrops as "air:<name>": what a click on its square shows. Names only.
+    func files(_ id: String) async -> [String: Any]? {
+        if id != AirdropSort.phone {
+            if looks[id] == nil || url(id) == nil { _ = await look(id) }
+            guard let l = looks[id] else { return nil }
+            if let why = l.why { return ["why": why] }
+        }
+        let l = looks[id] ?? Look(), a = air.on(id, among: ids), drops = { (clip: Bool) in a.filter { $0.clip == clip }.map { Self.drop + $0.name } }
+        return ["photos": l.photos + drops(false), "clips": l.clips + drops(true)]
+    }
+
+    /// The clips grabbed from a source as files, each with the camera's own .XML beside it (C0001.MP4, C0001M01.XML).
+    func clips(_ id: String, _ rels: [String]) -> [URL] {
+        guard let root = url(id), let l = looks[id] else { return [] }
+        let named = Set(l.clips)
+        return rels.filter(named.contains).flatMap { rel -> [URL] in
+            let at = root.appendingPathComponent(rel), xml = URL(fileURLWithPath: at.deletingPathExtension().path + "M01.XML")
+            return FileManager.default.fileExists(atPath: xml.path) ? [at, xml] : [at]
+        }
+    }
+
     /// The days and cameras of a source, read once per listing and kept: a bounded number of heads, one source at a time.
     func facts(_ id: String) async -> [String: Any]? {
         if id == AirdropSort.phone { return list().first { $0["id"] as? String == id }?["facts"] as? [String: Any] }
@@ -261,10 +282,16 @@ final class ImportShelf {
     }
 
     /// What AirDrop brought to these tiles, by name: what opening them adds.
-    func arrivals(_ of: [String], clips: Bool) -> [String] { of.flatMap { air.on($0, among: ids) }.filter { $0.clip == clips }.map(\.name) }
+    /// `only`: of a tile it names, just these ("air:<name>").
+    func arrivals(_ of: [String], clips: Bool, only: [String: [String]] = [:]) -> [String] {
+        of.flatMap { id -> [String] in
+            let part = only[id].map(Set.init)
+            return air.on(id, among: ids).filter { $0.clip == clips && part?.contains(Self.drop + $0.name) != false }.map(\.name)
+        }
+    }
 
     /// One small picture for a tile: JPEG bytes as text, its shape and when it was taken. Only a file this source's listing named.
-    func pic(_ id: String, _ rel: String) async -> [String: Any]? {
+    func pic(_ id: String, _ rel: String, large: Bool = false) async -> [String: Any]? {
         let at: URL
         if rel.hasPrefix(Self.drop) {
             guard let u = air.url(String(rel.dropFirst(Self.drop.count))) else { return nil }
@@ -273,7 +300,7 @@ final class ImportShelf {
             guard let l = looks[id], l.photos.contains(rel) || l.clips.contains(rel), let root = url(id) else { return nil }
             at = root.appendingPathComponent(rel)
         }
-        return await Task.detached(priority: .utility) { SkimPickScan.isClip(at.lastPathComponent) ? await Self.frame(at) : Self.still(at) }.value
+        return await Task.detached(priority: .utility) { SkimPickScan.isClip(at.lastPathComponent) ? await Self.frame(at, large ? 1600 : Self.side) : Self.still(at, large ? 1600 : Self.side) }.value
     }
 
     nonisolated static func survey(_ url: URL) -> Look {
@@ -306,7 +333,7 @@ final class ImportShelf {
     nonisolated private static let side = 480
 
     /// The preview a camera left in the file (ImageIO takes it without developing the RAW), upright.
-    nonisolated private static func still(_ url: URL) -> [String: Any]? {
+    nonisolated private static func still(_ url: URL, _ side: Int) -> [String: Any]? {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary), CGImageSourceGetCount(src) > 0 else { return nil }
         let o: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageIfAbsent: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: side]
         guard let image = CGImageSourceCreateThumbnailAtIndex(src, 0, o as CFDictionary) else { return nil }
@@ -314,7 +341,7 @@ final class ImportShelf {
         return answer(image, (exif?[kCGImagePropertyExifDateTimeOriginal] as? String).map { String($0.prefix(10)).replacingOccurrences(of: ":", with: "-") })
     }
 
-    nonisolated private static func frame(_ url: URL) async -> [String: Any]? {
+    nonisolated private static func frame(_ url: URL, _ side: Int) async -> [String: Any]? {
         let asset = AVURLAsset(url: url), g = AVAssetImageGenerator(asset: asset)
         g.appliesPreferredTrackTransform = true
         g.maximumSize = CGSize(width: side, height: side)

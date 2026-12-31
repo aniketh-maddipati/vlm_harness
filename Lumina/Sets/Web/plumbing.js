@@ -380,7 +380,9 @@
     list: () => native('shelf', { act: 'list' }),
     look: (id, again) => native('shelf', again ? { act: 'look', id, again: true } : { act: 'look', id }),
     facts: id => native('shelf', { act: 'facts', id }),
-    pic: (id, rel) => native('shelf', { act: 'pic', id, rel }),
+    // Every photo and clip inside one, by name, and one of them larger: lumina-files.js, what a click on a square shows.
+    files: id => native('shelf', { act: 'files', id }),
+    pic: (id, rel, large) => native('shelf', large ? { act: 'pic', id, rel, large: true } : { act: 'pic', id, rel }),
     card: () => native('shelf', { act: 'card' }),
     remove: id => native('shelf', { act: 'remove', id }),
     restore: id => native('shelf', { act: 'restore', id }),
@@ -395,7 +397,8 @@
     cover: (id, side, rel) => native('shelf', { act: 'cover', id, side, rel }),
     panel: () => native('shelf', { act: 'panel' }).then(ids => shelfAdded(ids)),
     // `at` {id, name, rel}: the picture clicked. Its shoot opens with that photo (or clip) up large.
-    open: (ids, side, to, at) => side === 'video' ? native('shelf', Object.assign({ act: 'open', ids, video: true }, at ? { at: at.rel } : {})) : shelfOpen && shelfOpen(ids, to, at),
+    // `only` {id: [paths]}: of that source, just the files grabbed into Import's tray.
+    open: (ids, side, to, at, only) => side === 'video' ? native('shelf', Object.assign({ act: 'open', ids, video: true }, at ? { at: at.rel } : {}, only ? { only } : {})) : shelfOpen && shelfOpen(ids, to, at, only),
   };
   // The clips selected in Video, for the one Export (lumina-export.js): the Mac holds the Final Cut file Video's page built, and
   // saves it where Export says. What comes back has the clips' names and small pictures, never the file's text.
@@ -1369,19 +1372,21 @@ ${GLOSS}`;
 
     // Import's tiles opened (`lumina.shelf.open`): the folders listed first, then read once as one shoot. The same tiles as
     // the open shoot's go back to it; more of them join it; any others are a shoot of their own, the open one saved and closed.
-    shelfOpen = async (ids, to, pic) => {
+    // `only`: just these files of a source. Some of a folder is not that folder to an open shoot (`key`).
+    shelfOpen = async (asked, to, pic, only) => {
+      const key = i => only && only[i] ? i + '|' + only[i].slice().sort().join('\n') : i, plain = k => k.split('|')[0]; let ids = asked.map(key);
       const has = () => !!(lastL && logic.real && logic.real.length);
       // A picture of a folder that is already in the open shoot: that shoot, at the photo, not a smaller one of its own.
       if (pic && has() && shelfSet && ids.every(i => shelfSet.has(i))) ids = [...shelfSet];
       if (reading) return logic.say('Still reading · try again in a moment');
-      const same = has() && shelfSet && [...shelfSet].every(i => ids.includes(i)), all = ids.filter(i => i !== 'phone'), more = same ? all.filter(i => !shelfSet.has(i)) : all, at = to === 'edit' ? 'edit' : 'cull';
+      const same = has() && shelfSet && [...shelfSet].every(i => ids.includes(i)), all = ids.filter(i => plain(i) !== 'phone'), more = same ? all.filter(i => !shelfSet.has(i)) : all, at = to === 'edit' ? 'edit' : 'cull';
       // AirDropped photos sorted into these tiles stay where they landed and are read with them, as an added source is.
-      const drops = alone => native('shelf', { act: 'arrivals', ids, have: same ? [...shelfAir] : [], alone });
+      const drops = alone => native('shelf', { act: 'arrivals', ids: ids.map(plain), have: same ? [...shelfAir] : [], alone, ...(only ? { only } : {}) });
       let A = null;
       if (same && !more.length) { A = await drops(false); if (!A) { logic.setView(at, true); if (pic) showPic(findPic(logic.data.order.map(i => [i, keyOf(logic.data.byId[i])]), pic), pic); return; } }
       if (!same && has()) { window.__lumina.closeShoot(); await native('closeShoot', {}); }
       saveNow();
-      const n = more.length ? await native('shelf', { act: 'open', ids: more, all: ids }) : 0, Ls = [];
+      const n = more.length ? await native('shelf', { act: 'open', ids: more.map(plain), all: ids.map(plain), ...(only ? { only } : {}) }) : 0, Ls = [];
       if (more.length && !n) return logic.say('not connected · plug it back in');
       for (let i = 0; i < n; i++) await logic.openFolder(true, null, { drop: true, more: i > 0, joins: same || Ls.length > 0, hold: Ls });
       if (more.length && !Ls.length) return;
@@ -3151,7 +3156,7 @@ ${GLOSS}`;
     shelfAirdrop(b) { if (window.LuminaImport && window.LuminaImport.on) return window.LuminaImport.airdrop(b); const l = window.__lumina.logic(); if (b && b.n && l && l.say) l.say(b.n + ' from iPhone · on Import'); },
     shelfChanged() { if (window.LuminaImport && window.LuminaImport.on) window.LuminaImport.refresh(); },
     // SetsWindowController, back on Photos after the switch: the same tiles' shoot, read again.
-    shelfOpen(ids) { return shelfOpen ? shelfOpen((ids || []).map(String), 'cull') : undefined; },
+    shelfOpen(ids, only) { return shelfOpen ? shelfOpen((ids || []).map(String), 'cull', null, only && Object.keys(only).length ? only : null) : undefined; },
     // Read-only state surface for the probe's invariant checker: what the page holds and what the
     // Mac is doing. JSON-safe.
     inspect() {

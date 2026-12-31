@@ -19,6 +19,7 @@ final class SetsPageBytesTests: XCTestCase {
             ("design/handoff/lumina-cull/lumina-motion.js", "Lumina/Sets/Web/lumina-motion.js"),
             ("design/handoff/lumina-cull/lumina-canvas.js", "Lumina/Sets/Web/lumina-canvas.js"),
             ("design/handoff/lumina-cull/lumina-views.js", "Lumina/Sets/Web/lumina-views.js"),
+            ("design/handoff/lumina-cull/lumina-files.js", "Lumina/Sets/Web/lumina-files.js"),
             ("design/handoff/lumina-cull/lumina-import.js", "Lumina/Sets/Web/lumina-import.js"),
             ("design/handoff/lumina-cull/lumina-export.js", "Lumina/Sets/Web/lumina-export.js"),
             ("design/handoff/lumina-cull/lumina-selftest.js", "Lumina/Sets/Web/lumina-selftest.js"),
