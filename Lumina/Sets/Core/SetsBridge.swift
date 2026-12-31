@@ -17,6 +17,8 @@ protocol SetsChooser: AnyObject {
     /// Skim's Export with no Save to folder: the save panel for one new file named `name`. An existing file is
     /// refused in the panel, so the pick is always a new file.
     func chooseSaveFile(name: String, suggested: URL?) async -> URL?
+    /// Import's "Any SD card": the folder every disk shows up in, let in once. `refusal` as above.
+    func chooseCards(at: URL, refusal: String?) async -> URL?
 }
 
 extension SetsChooser {
@@ -25,6 +27,7 @@ extension SetsChooser {
     func chooseCard(name: String, at: URL, refusal: String?) async -> URL? { await chooseSource(allowsDirectories: true) }
     /// A chooser with no save panel (the probe's, the tests') saves nothing.
     func chooseSaveFile(name: String, suggested: URL?) async -> URL? { nil }
+    func chooseCards(at: URL, refusal: String?) async -> URL? { await chooseSource(allowsDirectories: true) }
 }
 
 /// Native side of the page's plumbing (see Web/plumbing.js). Owns the folders the user opened,
@@ -581,7 +584,38 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             onEvent?("card \(uuid): granted by recent shoot \(s.id)")
             return "recent"
         }
+        // Every card let in at once (Import's "Any SD card"). Where macOS still keeps this one back, it stays one to click.
+        if let data = cardGrants.bookmark(Self.anyCard), access.holdCard(uuid, bookmark: data) != nil {
+            let got = cards.access(volume.appendingPathComponent("DCIM"))
+            onEvent?("card \(uuid): any card, \(got)")
+            if got != .refused { return "any" }
+            access.releaseCard(uuid)
+        }
         return nil
+    }
+
+    static let anyCard = "any"
+    /// Where disks show up; a test points it at its own folder.
+    var volumes = URL(fileURLWithPath: "/Volumes", isDirectory: true)
+
+    /// "Any SD card": the folder the Mac shows disks in, picked once and kept, so a card never seen before needs no click.
+    /// Used for cards only (`cardGrant`): no other disk is looked into through it.
+    private func grantCards() async -> [String: Any] {
+        var refusal: String?
+        while true {
+            guard let picked = await chooser.chooseCards(at: volumes, refusal: refusal) else { return ["on": false] }
+            guard SetsIngest.plainPath(picked) == SetsIngest.plainPath(volumes) else { refusal = "Don’t pick a disk. Leave the list as it opens and click Let In Any Card."; continue }
+            guard let data = access.makeBookmark(picked) else { return ["on": false, "why": "macOS did not let Lumina keep that · click each card instead"] }
+            do { try cardGrants.save(Self.anyCard, bookmark: data, path: picked.path) } catch { return ["on": false, "why": "Lumina could not remember that · \(error.localizedDescription)"] }
+            break
+        }
+        var id: String?
+        if let c = cards.current, !c.known {
+            cards.mounted(c.volume)
+            if cards.current?.known == true { id = shelveCard() }
+            else if cards.current != nil { return ["on": true, "why": "macOS still wants a click for this card"] }
+        }
+        return ["on": true, "id": id as Any? ?? NSNull()]
     }
 
     /// Why a folder picked for "Cull this card" is refused (the panel asks again with it), or nil:
@@ -630,10 +664,14 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         return true
     }
 
+    /// Before macOS lets Lumina look inside: a disk macOS calls removable is a card in a slot or reader; an SSD on a cable is not.
+    nonisolated static func looksLikeCard(_ volume: URL) -> Bool { (try? volume.resourceValues(forKeys: [.volumeIsRemovableKey]))?.volumeIsRemovable == true }
+
     private enum CardGrant { case granted, cancelled, none }
 
     /// The card in the slot made readable: at once when it is, else through the folder panel, the first time for this card.
-    private func grantCard() async -> CardGrant {
+    /// `other`: what to do with a disk that turned out to be no card (Import adds it as the drive it is).
+    private func grantCard(other: ((URL) -> Void)? = nil) async -> CardGrant {
         guard let card = cards.current else { return .none }
         if !card.known {
             let dcim = card.volume.appendingPathComponent("DCIM")
@@ -649,7 +687,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                     do { try cardGrants.save(card.uuid, bookmark: data, path: picked.path) } catch { onEvent?("card \(card.uuid): bookmark not saved (\(error))") }
                 } else { onEvent?("card \(card.uuid): no bookmark for \(picked.path)") }
                 onEvent?("card \(card.uuid): granted by panel (\(picked.lastPathComponent))")
-                guard cards.granted(card.uuid) else { access.releaseCard(card.uuid); return .none }
+                guard cards.granted(card.uuid) else { other?(picked); access.releaseCard(card.uuid); return .none }
                 break
             }
         }
@@ -739,15 +777,18 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         let id = body["id"] as? String ?? ""
         switch body["act"] as? String {
         case "list":
-            let waiting = cards.current.flatMap { $0.known ? nil : $0.name }
-            return ["sources": shelf.list(), "card": waiting as Any? ?? NSNull(), "guests": shelf.air.guests] as [String: Any]
+            let waiting = cards.current.flatMap { $0.known || shelf.has(volume: $0.volume) ? nil : $0 }
+            return ["sources": shelf.list(), "card": waiting?.name as Any? ?? NSNull(), "drive": waiting.map { !Self.looksLikeCard($0.volume) } ?? false,
+                    "cards": cardGrants.bookmark(Self.anyCard) != nil, "guests": shelf.air.guests] as [String: Any]
         case "take":            // the folders just dropped, or chosen in the panel
             let urls = pendingDrops
             pendingDrops = []
             return urls.compactMap { shelve($0) }
         case "card":            // the click on a card Lumina has not been let into yet
-            guard await grantCard() == .granted else { return NSNull() }
+            var drive: String?
+            guard await grantCard(other: { drive = self.shelve($0) }) == .granted else { return drive as Any? ?? NSNull() }
             return shelveCard() as Any? ?? NSNull()
+        case "cards": return await grantCards()
         case "panel":           // full screen, where the panel can't stand beside the window
             guard let picked = await chooser.chooseSource(allowsDirectories: true), let id = shelve(picked) else { return [String]() }
             return [id]

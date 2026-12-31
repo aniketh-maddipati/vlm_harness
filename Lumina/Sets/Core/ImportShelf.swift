@@ -37,6 +37,8 @@ final class ImportShelf {
     struct Look: Sendable {
         var photos: [String] = []
         var clips: [String] = []
+        /// One per file, to tell what came since (`ImportKnown`).
+        var marks: Set<UInt64> = []
         var why: String?
     }
 
@@ -53,14 +55,24 @@ final class ImportShelf {
     /// What AirDrop brought, counted to the folders it belongs with.
     let air: ImportAirdrop
     static let drop = "air:"
+    private let known: ImportKnown
+    /// How many files of a source came since its contents were last shown.
+    private var fresh: [String: Int] = [:]
+    private var watches: [String: ImportWatch] = [:]
+    /// Something came or went in these since they were listed: the page looks again.
+    private var stale: Set<String> = []
+    /// How long a copy into a source is let run before it is listed again.
+    var every: TimeInterval = 3
 
     init(supportDir: URL, access: SetsAccess) {
         file = supportDir.appendingPathComponent("import", isDirectory: true).appendingPathComponent("shelf.json")
         self.access = access
+        known = ImportKnown(supportDir: supportDir)
         air = ImportAirdrop(supportDir: supportDir)
         let saved = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([Source].self, from: $0) } ?? []
         sources = saved.filter { $0.gone != true }
         if sources.count != saved.count { save() }
+        known.keep(only: Set(sources.map(\.id)))
         air.places = { [weak self] in await self?.places() ?? [] }
         let nc = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
@@ -76,7 +88,7 @@ final class ImportShelf {
     func letGo(of volume: URL) {
         let v = Self.place(volume)
         for (id, h) in held where Self.place(h.url).hasPrefix(v + "/") || Self.place(h.url) == v {
-            tasks[id]?.cancel(); reading[id]?.cancel()
+            tasks[id]?.cancel(); reading[id]?.cancel(); unwatch(id)
             access.release(h.token); held[id] = nil; looks[id] = nil
         }
     }
@@ -98,17 +110,36 @@ final class ImportShelf {
     func url(_ id: String) -> URL? {
         if let h = held[id] {
             if Self.isThere(h.url) { return h.url }
+            unwatch(id)
             access.release(h.token); held[id] = nil; looks[id] = nil
         }
         guard let s = sources.first(where: { $0.id == id }), let at = access.peek(s.bookmark) else { return nil }
         let token = access.hold(at)
         guard Self.isThere(at) else { access.release(token); return nil }
         held[id] = (at, token)
+        watch(id, at)
         return at
     }
 
+    private func watch(_ id: String, _ at: URL) {
+        guard watches[id] == nil else { return }
+        watches[id] = ImportWatch(at, every: every) { [weak self] in
+            Task { @MainActor in
+                guard let self, self.watches[id] != nil else { return }
+                self.stale.insert(id); self.onDisks?()
+            }
+        }
+    }
+    private func unwatch(_ id: String) { watches.removeValue(forKey: id)?.stop(); stale.remove(id) }
+
     /// The folder an iPhone on the cable is filling now (Debug builds: Tether iPhone).
     var tether: String?
+
+    /// A source on this disk is on the page already.
+    func has(volume: URL) -> Bool {
+        let v = Self.place(volume)
+        return sources.contains { s in s.gone != true && (url(s.id).map { let p = Self.place($0); return p == v || p.hasPrefix(v + "/") } ?? false) }
+    }
 
     private var ids: Set<String> { Set(sources.filter { $0.gone != true }.map(\.id)) }
 
@@ -120,7 +151,7 @@ final class ImportShelf {
             if let at, let i = sources.firstIndex(where: { $0.id == s.id }) { let v = ImportFacts.storage(at); if sources[i].kind != v.kind || sources[i].volume != v.volume { sources[i].kind = v.kind; sources[i].volume = v.volume; save() } }
             let now = sources.first { $0.id == s.id } ?? s
             return ["id": s.id, "name": s.name, "card": s.card, "there": at != nil, "kind": now.kind ?? (s.card ? "card" : "drive"), "volume": now.volume ?? "",
-                    "photos": s.photos.map { $0 + a.count - clips } as Any? ?? NSNull(), "clips": s.clips.map { $0 + clips } as Any? ?? NSNull(), "new": a.filter(\.new).count,
+                    "photos": s.photos.map { $0 + a.count - clips } as Any? ?? NSNull(), "clips": s.clips.map { $0 + clips } as Any? ?? NSNull(), "new": a.filter(\.new).count + (fresh[s.id] ?? 0), "stale": stale.contains(s.id),
                     "tether": s.id == tether, "facts": s.facts.map(Self.say) as Any? ?? NSNull(), "added": Int(s.added.timeIntervalSince1970 * 1000), "where": Self.whereIs(at?.path ?? s.path)]
         }
         let p = air.on(AirdropSort.phone, among: ids)
@@ -165,13 +196,18 @@ final class ImportShelf {
         let id = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(12))
         sources.append(Source(id: id, name: name ?? url.lastPathComponent, path: url.path, bookmark: mark, added: Date(), card: card))
         held[id] = (url, access.hold(url, scoped: false))
+        watch(id, url)
         save()
         return id
     }
 
-    func remove(_ id: String) { if id == AirdropSort.phone { air.clear(among: ids) } else { set(id) { $0.gone = true } } }
-    func restore(_ id: String) { if id == AirdropSort.phone { air.restore() } else { set(id) { $0.gone = nil } } }
-    func seen(_ id: String) { air.seen(id, among: ids) }
+    func remove(_ id: String) { if id == AirdropSort.phone { air.clear(among: ids) } else { unwatch(id); set(id) { $0.gone = true } } }
+    func restore(_ id: String) { if id == AirdropSort.phone { air.restore() } else { set(id) { $0.gone = nil }; if let h = held[id] { watch(id, h.url) } } }
+    /// Its contents were shown: what is in it now is not new any more.
+    func seen(_ id: String) {
+        air.seen(id, among: ids)
+        if let l = looks[id], l.why == nil { known.write(id, l.marks); fresh[id] = nil }
+    }
     func cover(_ id: String, side: String, rel: String?) { set(id) { $0.cover = ($0.cover ?? [:]).merging([side: rel ?? ""]) { $1 } } }
 
     private func set(_ id: String, _ change: (inout Source) -> Void) {
@@ -189,9 +225,10 @@ final class ImportShelf {
 
     /// The source listed (names only): how many photos and clips, and which few to show. `again`: from the listing already made.
     func look(_ id: String, again: Bool = false) async -> [String: Any]? {
-        if id == AirdropSort.phone || (again && looks[id] != nil) { return shown(id) }
+        if id == AirdropSort.phone || (again && looks[id] != nil && !stale.contains(id)) { return shown(id) }
         guard let url = url(id), let s = sources.first(where: { $0.id == id }) else { return nil }
         tasks[id]?.cancel()
+        stale.remove(id)
         let task = Task.detached(priority: .userInitiated) { Self.survey(url) }
         tasks[id] = task
         let l = await task.value
@@ -199,6 +236,7 @@ final class ImportShelf {
         tasks[id] = nil
         looks[id] = l
         if let why = l.why { return ["why": why] }
+        if let had = known.read(id) { fresh[id] = l.marks.subtracting(had).count } else { known.write(id, l.marks); fresh[id] = nil }
         if let i = sources.firstIndex(where: { $0.id == id }), sources[i].photos != l.photos.count || sources[i].clips != l.clips.count {
             sources[i].photos = l.photos.count; sources[i].clips = l.clips.count; save()
         }
@@ -217,7 +255,7 @@ final class ImportShelf {
         let photos = a.filter { !$0.clip }, clips = a.filter(\.clip)
         return ["photos": l.photos.count + photos.count, "clips": l.clips.count + clips.count,
                 "pics": mix(Self.sample(l.photos, 24, first: lead), photos), "vids": mix(Self.sample(l.clips, 12, first: lead), clips),
-                "lead": lead as Any? ?? NSNull(), "new": a.filter(\.new).count,
+                "lead": lead as Any? ?? NSNull(), "new": a.filter(\.new).count + (fresh[id] ?? 0),
                 "types": ["photos": Self.types(l.photos + photos.map(\.name)), "video": Self.types(l.clips + clips.map(\.name))],
                 "air": Dictionary(a.prefix(64).map { (Self.drop + $0.name, ["new": $0.new, "maybe": $0.maybe] as [String: Any]) }, uniquingKeysWith: { x, _ in x })]
     }
@@ -225,7 +263,7 @@ final class ImportShelf {
     /// Every photo and clip of a source, by its path inside it, AirDrops as "air:<name>": what a click on its square shows. Names only.
     func files(_ id: String) async -> [String: Any]? {
         if id != AirdropSort.phone {
-            if looks[id] == nil || url(id) == nil { _ = await look(id) }
+            if looks[id] == nil || stale.contains(id) || url(id) == nil { _ = await look(id) }
             guard let l = looks[id] else { return nil }
             if let why = l.why { return ["why": why] }
         }
@@ -308,7 +346,8 @@ final class ImportShelf {
         let l = SetsIngest.list(url)
         if let stop = l.stopped { return Look(why: stop.rawValue) }
         let cut = l.name.count + 1, inside = { (r: String) in String(r.dropFirst(cut)) }
-        return Look(photos: l.files.map { inside($0.rel) }, clips: clips(files: l.files.map(\.rel), others: l.others).map(inside))
+        let v = clips(files: l.files.map(\.rel), others: l.others).map(inside)
+        return Look(photos: l.files.map { inside($0.rel) }, clips: v, marks: Set(l.files.map { ImportKnown.mark(inside($0.rel), $0.size) } + v.map { ImportKnown.mark($0) }))
     }
 
     /// The clips a listing names. The short .mov beside a photo of the same name is a Live Photo's half, not a clip

@@ -384,6 +384,7 @@
     files: id => native('shelf', { act: 'files', id }),
     pic: (id, rel, large) => native('shelf', large ? { act: 'pic', id, rel, large: true } : { act: 'pic', id, rel }),
     card: () => native('shelf', { act: 'card' }),
+    cards: () => native('shelf', { act: 'cards' }),
     remove: id => native('shelf', { act: 'remove', id }),
     restore: id => native('shelf', { act: 'restore', id }),
     order: ids => native('shelf', { act: 'order', ids }),
