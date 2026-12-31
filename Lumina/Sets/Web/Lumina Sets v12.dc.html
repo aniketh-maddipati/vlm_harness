@@ -38,7 +38,7 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
 @keyframes landBloom{from{opacity:0;transform:translate(-50%,-50%) scale(0.86)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
 @keyframes landBreathe{from{transform:translate(-50%,-50%) scale(1)}to{transform:translate(-50%,-50%) scale(1.05)}}
 @keyframes landWord{from{opacity:0;filter:blur(10px);letter-spacing:0.05em;transform:translateY(6px)}to{opacity:1;filter:blur(0);letter-spacing:-0.005em;transform:none}}
-@keyframes landRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes landHint{from{opacity:0}to{opacity:1}}
 @keyframes landAway{to{opacity:0;transform:translateY(-10px)}}
 @keyframes landOpen{to{opacity:0;transform:translate(-50%,-50%) scale(1.3)}}
 [data-l="door"]{outline:none;box-shadow:0 0 0 0 transparent;transition:background var(--m-snap), box-shadow var(--m-snap), transform var(--m-settle)}[data-l="door"]:hover,[data-l="door"]:focus{background:color-mix(in srgb, var(--door) 13%, #2A2927);box-shadow:0 0 0 2px var(--door)}[data-l="door"]:active{transform:scale(0.99)}
@@ -48,11 +48,11 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
 [data-lumina="sources"][data-drop="1"]>*{opacity:0.4}[data-lumina="sources"][data-drop="1"]>[data-lumina="open-folder"]{opacity:1;border:1.5px solid #FFD27A;background:rgba(255,210,122,0.15);box-shadow:0 0 0 5px rgba(255,210,122,0.16), 0 18px 50px rgba(0,0,0,0.4);transform:scale(1.03)}[data-lumina="sources"][data-drop="1"] [data-l="plus"]{color:#FFD27A;transform:scale(1.7)}[data-lumina="sources"][data-drop="1"] [data-lumina="open-folder-sub"]{color:#FFD27A!important;font-weight:600}
 [data-lumina="landing"] [data-l="glow"]{animation:landBloom var(--m-soft) both, landBreathe 9s ease-in-out 1600ms infinite alternate}
 [data-lumina="landing"] [data-l="word"]{animation:landWord var(--m-soft) 150ms both}
-[data-lumina="landing"] [data-lumina="enter"]{animation:landRise var(--m-soft) 650ms both}
+[data-lumina="landing"] [data-lumina="enter"]{animation:landHint 500ms ease-out 300ms both}
 @keyframes landGone{to{opacity:0}}
-[data-lumina="landing"][data-out="1"]{animation:landGone var(--m-soft) 60ms forwards}
-[data-lumina="landing"][data-out="1"] [data-l="glow"]{animation:landOpen var(--m-soft) forwards}
-[data-lumina="landing"][data-out="1"] [data-l="word"],[data-lumina="landing"][data-out="1"] [data-lumina="enter"]{animation:landAway var(--m-soft) forwards}
+[data-lumina="landing"][data-out="1"]{animation:landGone 180ms ease-out forwards}
+[data-lumina="landing"][data-out="1"] [data-l="glow"]{animation:landOpen 180ms ease-out forwards}
+[data-lumina="landing"][data-out="1"] [data-l="word"],[data-lumina="landing"][data-out="1"] [data-lumina="enter"]{animation:landAway 180ms ease-out forwards}
 </style>
 </helmet>
 <div data-lumina-root="1" style="display:flex;flex-direction:column;width:{{ rootW }};height:{{ rootH }};position:relative;user-select:none;background:#1E1D1B;color:#EFECE6;overflow:hidden">
@@ -60,7 +60,7 @@ a{color:#EFECE6}a:hover{color:#B8B3AB}
     <div data-lumina="landing" data-screen-label="0 Landing" data-out="{{ landOutA }}" sc-camel-on-click="{{ landGo }}" sc-camel-on-drag-over="{{ dropOver }}" sc-camel-on-drop="{{ landDrop }}" style="cursor:pointer;position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(30px,5.5vh,52px);background:radial-gradient(ellipse 90% 80% at 50% 42%,#2E2B27 0%,#262420 55%,#211F1C 100%);overflow:hidden">
       <div data-l="glow" aria-hidden="true" style="position:absolute;left:50%;top:44%;width:min(130vw,1500px);aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,rgba(255,216,150,0.15),rgba(255,216,150,0.06) 40%,rgba(255,216,150,0.015) 62%,transparent 72%);transform:translate(-50%,-50%);pointer-events:none"></div>
       <div data-l="word" style="position:relative;font-family:'Iowan Old Style','Palatino',Georgia,serif;font-weight:400;font-size:clamp(64px,11vw,132px);line-height:1;color:#F3EFE8;text-shadow:0 0 48px rgba(255,216,150,0.12)">Lumina</div>
-      <div data-lumina="enter" role="button" sc-camel-tab-index="0" aria-label="Enter" sc-camel-on-click="{{ landGo }}" style="position:relative;display:flex;align-items:center;gap:12px;padding:13px 20px 13px 26px;border-radius:999px;background:#F6D896;color:#2A2723;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-weight:700;font-size:15px;letter-spacing:0.01em;cursor:pointer;box-shadow:0 8px 28px rgba(255,210,122,0.16), inset 0 1px 0 rgba(255,255,255,0.35);transition:transform var(--m-settle), box-shadow var(--m-snap), filter var(--m-snap)" style-hover="transform:translateY(-1px);box-shadow:0 12px 36px rgba(255,210,122,0.26), inset 0 1px 0 rgba(255,255,255,0.4)" style-active="transform:translateY(1px) scale(0.98);filter:brightness(0.96)" style-focus="outline:2px solid #F6D896;outline-offset:4px">Enter<span style="min-width:20px;height:20px;padding:0 5px;border-radius:5px;background:rgba(42,39,35,0.12);display:grid;place-items:center;font-weight:600;font-size:12px">⏎</span></div>
+      <div data-lumina="enter" role="button" aria-label="Press any key to enter" sc-camel-on-click="{{ landGo }}" style="position:relative;color:#B8B3AB;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;font-weight:400;font-size:15px;line-height:1.4;letter-spacing:0.02em;cursor:pointer">press any key</div>
     </div>
   </sc-if>
   <div data-imp="{{ impA }}" style="flex:none;height:52px;padding:0 20px;display:flex;align-items:center;gap:18px;background:#262523;border-bottom:1px solid rgba(239,236,230,0.08)">
@@ -805,7 +805,7 @@ class Component extends DCLogic {
   static kcode(e){ const k=e&&e.key, c=e&&e.code; if(typeof k!=='string'||k.length!==1||e.isComposing||/^Numpad/.test(c||'')) return c; if(/^[a-z]$/i.test(k)) return 'Key'+k.toUpperCase(); if(/^[0-9]$/.test(k)) return 'Digit'+k; if(k==='-') return 'Minus'; if(k==='='||k==='+') return 'Equal'; return c; }
   static kbInstall(){ if(typeof window==='undefined'||window.__lumKb) return; window.__lumKb=true; const fix=e=>{ const c=Component.kcode(e); if(c&&c!==e.code) try{ Object.defineProperty(e,'code',{value:c,configurable:true}); }catch(_){} }; window.addEventListener('keydown',fix,true); window.addEventListener('keyup',fix,true); }
   static landSkip(){ try{ if(/[?&](selftest|land=0)\b/.test(location.search)) return true; if(navigator.webdriver) return true; if(localStorage.getItem('lumina-land-off')==='1'||localStorage.getItem('lumina-land-seen')==='1') return true; }catch(_){} return false; }
-  // The landing is the first launch's only (owner 2026-12-11): once left, by Enter or by work arriving, every later launch and every click on Photos opens on Open.
+  // The landing is the first launch's only (owner 2026-12-11): once left, by any key or by work arriving, every later launch and every click on Photos opens on Open.
   static landSeen(){ try{ localStorage.setItem('lumina-land-seen','1'); }catch(_){} }
   static dbg(){ try{ return !!((window.lumina&&window.lumina.debug)||/[?&]debug\b/.test(location.search)); }catch(_){ return false; } }
   // On the web, what the page remembers about shoots lasts until the end of the day it was made: the first load on a later
@@ -982,7 +982,7 @@ class Component extends DCLogic {
       {id:'side-door-photos',t:'Photos',n:F(a.photos),c:'#FFD27A',photo:true,video:false,grow:String(+share.toFixed(3)),aria:'Photos, '+F(a.photos)+(a.add?', added to this shoot':''),go:()=>a.done('photos')},
       {id:'side-door-video',t:'Video',n:F(a.clips),c:'#7FB2E5',photo:false,video:true,grow:String(+(1-share).toFixed(3)),aria:'Video, '+one(a.clips,'clip'),go:()=>a.done('video')}]}}; }
   sideGo(id){ if(!window.luminaSwitch||this.state.sideTo) return; if(this.onOut()) return this.outSide(id); if(this.onBoth()&&this.impLive()&&window.LuminaImport.has(id)) return void window.LuminaImport.go(id); if(this.onBoth()){ if(id==='photos'&&this.real&&this.real.length) return this.setView('cull'); if(!this.sideWork(id)) return this.sideNone(id); if(id==='photos') return window.luminaSwitch.go('photos'); } else if(id==='video'&&this.shared()&&!this.sideWork('video')) return this.sideNone('video'); if(id==='photos') return; this.setState({sideTo:id}); clearTimeout(this._sideT); this._sideT=setTimeout(()=>{ try{ window.luminaSwitch.go(id); }catch(_){} setTimeout(()=>{ if(!this._dead) this.setState({sideTo:null}); },1500); },200); }
-  landGo(now){ if(this.state.landed) return; Component.landSeen(); const done=()=>{ this.setState({landed:true,landOut:false}); if(this._tourAfter){ this._tourAfter=false; this.setState({tour:0}); } }; if(now) return done(); if(this.state.landOut) return; this.setState({landOut:true}); clearTimeout(this._landT); this._landT=setTimeout(done,420); }
+  landGo(now){ if(this.state.landed) return; Component.landSeen(); const done=()=>{ this.setState({landed:true,landOut:false}); if(this._tourAfter){ this._tourAfter=false; this.setState({tour:0}); } }; if(now) return done(); if(this.state.landOut) return; this.setState({landOut:true}); clearTimeout(this._landT); this._landT=setTimeout(done,200); }
   preGo(){ const p=this.state.pre; if(p&&p.skip){ try{ localStorage.setItem('lumina-v4-pre-ok','1'); }catch(_){} } this.setState({pre:null}); this.openFolder(true); }
   say(t){ t=t?String(t).charAt(0).toUpperCase()+String(t).slice(1):t; clearTimeout(this.tt); this.setState({toast:t,...(this.state.sl&&!this.state.sl.busy?{sl:null}:{})}); this.tt=setTimeout(()=>this.setState({toast:null}),this.state.armed?4500:1200); }
   // O(N) walks a render reaches, cached on the identity of what they read (state and data are replaced, never edited in place)
@@ -1901,7 +1901,7 @@ class Component extends DCLogic {
     const to=this.cellIdOf(ids[0]); clearTimeout(this._mvT); this.setState({cur:to,moved:Object.fromEntries(ids.map(id=>[id,true]))},()=>requestAnimationFrame(()=>this.follow(true))); this.say('moved '+nm+' '+label+(this.grpOf(ids[0])&&this.state.open!==this.grpOf(ids[0])?' · inside the stack':'')+' · Q undo'); this._mvT=setTimeout(()=>this.setState({moved:null}),1400); }
   // ——— keys
   onKey(e){ const s=this.state, k=e.key, code=e.code, sh=e.shiftKey, cmd=e.metaKey||e.ctrlKey, v=s.view, ae=document.activeElement;
-    if(v==='import'&&!s.landed){ if(/^(Shift|Control|Alt|Meta|CapsLock|Fn)$/.test(k)) return; /* held for a shortcut (⌘Tab), not a key yet */ if(cmd) this.landGo(true); else { e.preventDefault&&e.preventDefault(); this.landGo(); return; } }   // any key or a click anywhere enters (owner 2026-12-13); the button stays
+    if(v==='import'&&!s.landed){ if(/^(Shift|Control|Alt|Meta|CapsLock|Fn)$/.test(k)) return; /* held for a shortcut (⌘Tab), not a key yet */ if(cmd) this.landGo(true); else { e.preventDefault&&e.preventDefault(); this.landGo(); return; } }   // any key or a click anywhere enters (owner 2026-12-13); the words say so, no button (owner 2026-12-30)
     if(s.cutNote&&k!=='Shift'&&k!=='Meta') this.setState({cutNote:null});
     if(k==='/'&&!cmd&&!e.altKey&&v==='cull'&&this.askSlash(e,ae)) return;
     if(s.opening&&k==='Escape'){ e.preventDefault&&e.preventDefault(); clearTimeout(this._opT1); clearTimeout(this._opT2); this.setState({opening:null}); this.bridgeEmit('openCancel',{}); return this.say('cancelled'); }
