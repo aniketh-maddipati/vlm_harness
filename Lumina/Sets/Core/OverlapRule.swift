@@ -178,12 +178,15 @@ nonisolated enum OverlapRule {
         case new                       // not on this Mac
         case better                    // only a lesser copy is here (a JPEG of the phone's HEIC, a smaller clip)
         case maybe                     // something here may be it; the bytes could not be compared
+        case cloud                     // Photos knows it, but only a small version is on this Mac: the original is in iCloud
         case here
     }
     static func onMac(_ i: Int, _ r: Result, _ shots: [Shot]) -> OnMac {
         let g = r.groups[r.of[i]], mac = g.shots.filter { shots[$0].place != .phone }
         guard !mac.isEmpty else { return g.maybe.contains { shots[$0].place != .phone } ? .maybe : .new }
-        let me = shots[i], best = mac.map { shots[$0] }.min(by: better)!
+        let held = mac.map { shots[$0] }.filter { !$0.cloud }
+        guard let best = held.min(by: better) else { return .cloud }
+        let me = shots[i]
         return lesser(best, than: me) ? .better : .here
     }
     /// `a` holds less than `b`: a plainer kind of file, or fewer pixels in the same kind; a clip, clearly fewer bytes.

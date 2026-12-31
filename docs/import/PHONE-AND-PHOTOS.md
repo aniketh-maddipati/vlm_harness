@@ -17,12 +17,13 @@ changed; copies are verified; nothing leaves the Mac. Both ops answer Photos' pa
 | `cancel` | stops the copy | the state |
 | `match` | works the marks out again (after a folder was added on Import) | the state |
 
-- State: `{ask, link, name, allowed, n, photos, clips, other, counts: {new, better, maybe, here}, matching, icloud, tether, why, copying: {done, of, failed} | null}`.
+- State: `{ask, link, name, allowed, n, photos, clips, other, counts: {new, better, cloud, maybe, here}, matching, icloud, tether, why, copying: {done, of, failed} | null}`.
 - `ask`: true means Lumina has not looked: show "Connect iPhone" and call `allow` on the click. Never call `allow` by itself.
   While macOS's question is open, or after a no, `link` stays `none`: the Mac does not say which.
 - `link`: `none`, `seen` (show the gate), `opening`, `locked` (show `why`; it goes on by itself), `reading`, `ready`.
 - Item: `{id, name, kind, bytes, at (ms), w, h, sec, live, edited, state, on: [{place: "photos", id} | {place: "folder", folder, rel}]}`. Newest first.
-- `state`: `new` not on this Mac · `better` only a lesser copy is here · `maybe` could not be told · `here`.
+- `state`: `new` not on this Mac · `better` only a lesser copy is here · `cloud` Photos knows it, but the original
+  is only in iCloud, so take it from the phone · `maybe` could not be told · `here` the original is on this Mac.
 - `copy`: `folder` is the Import (shelf) id of the dated folder, `rel` the path in it, `had` true when it was there already.
   `needs: true` means no folder is chosen yet: call `choose`, then copy again. Copies go to `iPhone <day>/iPhone/`, never
   into the open shoot.
@@ -33,6 +34,8 @@ changed; copies are verified; nothing leaves the Mac. Both ops answer Photos' pa
 
 The same `list`, `thumb`, `copy`, `cancel`; `state`; `allow` (raises macOS's prompt, once); `again` (reads the library again).
 
+- The list grows while `reading` is true (first 300 in 0.6 s, the rest in the background, newest first); marks are not final
+  until `matching` is false.
 - State: `{access: "ask" | "yes" | "no", reading, n, photos, clips, matching, copying}`. Pushed: `__lumina.macPhotosState(state)`.
 - Items also have `cloud`: true once a copy found the original only in iCloud (`failed` says `only in iCloud`).
 - Copies land in the same dated folder as the phone's, so one shot copied from both is there once.
@@ -58,7 +61,11 @@ Ordinary folders stay Import's. Its folders (cards left out) are what the marks 
 | ImageCaptureCore on macOS has no permission call of its own (iOS only) | SDK headers |
 | macOS has no read-only Photos grant: "add only" or everything | SDK headers |
 | With the network off, an original only in iCloud fails with its own error; it is not fetched | SDK headers; the code path tested on a fake |
-| **Photos' prompt, list time, share of originals only in iCloud** | **not measured: needs the owner's click** |
+| Photos' prompt: one, on the click on `allow`; remembered after that | measured on the owner's library, 2026-12-30 |
+| Listing 14,051 items: 20 to 25 s, about 1 ms each to name a file, no faster in parallel. The first 300 in 0.6 s | measured |
+| 24 thumbnails 0.2 s, with the network off | measured |
+| **Originals on this Mac: 0 of 242** sampled over 2019 to 2026, and 0 of 55 asked another way. All are only in iCloud | measured |
+| Asking whether an original is here: about 9 ms each (288 in 2.5 s) | measured; the answer "yes" only on a fake, this library has none |
 
 `bash Tools/overlap/measure.sh phone` and `LUMINA_ASK=1 bash Tools/overlap/measure.sh photos` measure these again (the first changes nothing on the phone; the second raises Photos' prompt).
 
@@ -84,5 +91,8 @@ exports, one duplicate), **0 wrong**. Then each of the 300 phone files against a
 | renamed, or time lost, same bytes | 300 once the bytes are compared | `maybe` until then; at most 200 files are compared at a time |
 | renamed **and** converted | 0 of 300 | comes up as new: copied twice, never lost |
 
-The changes were made up; the files, names and times are real. A real phone's list and copies have been read
-(2026-12-30), but not yet matched against the folders its shots were copied to, nor against a real Photos library.
+The changes were made up; the files, names and times are real.
+
+**The owner's phone against the owner's Photos (2026-12-30):** 288 of the phone's 342 shots were found among 14,051, every one with
+the same size in bytes, none doubtful. Of the 54 left, 53 share only a reused name (no file of that size there), 1 only a size.
+All 288 are `cloud`. Not yet run against folders the phone's shots were copied to.

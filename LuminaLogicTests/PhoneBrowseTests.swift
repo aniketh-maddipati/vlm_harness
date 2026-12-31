@@ -54,7 +54,12 @@ final class PhoneBrowseTests: XCTestCase {
     final class FakePhotos: MacPhotosSource {
         var access = "ask", asks = 0, items: [MacPhotos.Item] = [], bytes: [String: Data] = [:], reads = 0
         func ask() async { asks += 1; access = "yes" }
-        func list() async -> [MacPhotos.Item] { reads += 1; return items }
+        func list(_ part: @escaping @MainActor ([MacPhotos.Item]) -> Void) async {
+            reads += 1
+            for i in stride(from: 0, to: items.count, by: 2) { part(Array(items[i ..< min(items.count, i + 2)])) }
+        }
+        func isHere(_ id: String) async -> Bool { asked.append(id); return bytes[id] != nil }
+        var asked: [String] = []
         func thumb(_ id: String, px: Int) async -> Data? { nil }
         func copy(_ id: String, to: URL) async -> MacPhotos.Copied {
             guard let d = bytes[id] else { return .cloud }
@@ -221,20 +226,25 @@ final class PhoneBrowseTests: XCTestCase {
         try a.write(to: trip.appendingPathComponent("Beach.jpg"))                           // renamed: only its bytes say so
         try c.write(to: trip.appendingPathComponent("IMG_0003 (1).JPG"))
         let ph = FakePhotos(); ph.access = "yes"
-        ph.items = [.init(id: "asset-2", name: "IMG_0002.JPG", at: Date(timeIntervalSince1970: t0 + 60), w: 40, h: 30)]
+        ph.items = [.init(id: "asset-2", name: "IMG_0002.JPG", at: Date(timeIntervalSince1970: t0 + 60), w: 40, h: 30),
+                    .init(id: "asset-7", name: "IMG_0007.HEIC", at: Date(timeIntervalSince1970: t0 + 70)), .init(id: "asset-8", name: "IMG_0008.HEIC", at: Date(timeIntervalSince1970: t0 + 80))]
+        ph.bytes["asset-2"] = Data(count: 9)                                                // IMG_0007's original is only in iCloud
+        _ = p.add("IMG_0007.HEIC", Data(count: 42), at: t0 + 70)
         let b = bridge(p, ph, folders: [("trip", trip)])
         _ = await call(b, "macPhotos"); _ = await call(b, "phoneBrowse"); _ = await call(b, "phoneBrowse", ["act": "allow"])
         for _ in 0 ..< 100 where ph.reads == 0 || b.phoneBrowse.matching { try await Task.sleep(nanoseconds: 20_000_000) }
         try await settled(b)
         let all = await call(b, "phoneBrowse", ["act": "list"]), items = try XCTUnwrap(all["items"] as? [[String: Any]])
         let state = Dictionary(uniqueKeysWithValues: items.map { ($0["name"] as! String, $0["state"] as! String) })
-        XCTAssertEqual(state, ["IMG_0001.JPG": "here", "IMG_0002.HEIC": "better", "IMG_0003.JPG": "here", "IMG_0009.HEIC": "new"])
+        XCTAssertEqual(state, ["IMG_0001.JPG": "here", "IMG_0002.HEIC": "better", "IMG_0003.JPG": "here", "IMG_0009.HEIC": "new", "IMG_0007.HEIC": "cloud"])
+        XCTAssertEqual(Set(ph.asked), ["asset-2", "asset-7"], "only the ones the phone has too")
+        XCTAssertEqual(ph.asked.count, 2)
         let on = try XCTUnwrap(items.first { $0["id"] as? String == kC }?["on"] as? [[String: Any]]?)
         XCTAssertEqual(on?.first?["place"] as? String, "folder")
         XCTAssertEqual(on?.first?["rel"] as? String, "IMG_0003 (1).JPG")
         let new = await call(b, "phoneBrowse", ["act": "list", "only": "new"]), st = await call(b, "phoneBrowse")
-        XCTAssertEqual(names(new), ["IMG_0009.HEIC", "IMG_0002.HEIC"])
-        XCTAssertEqual(st["counts"] as? [String: Int], ["here": 2, "better": 1, "new": 1])
+        XCTAssertEqual(names(new), ["IMG_0009.HEIC", "IMG_0007.HEIC", "IMG_0002.HEIC"], "one only in iCloud can still be taken from the phone")
+        XCTAssertEqual(st["counts"] as? [String: Int], ["here": 2, "better": 1, "new": 1, "cloud": 1])
     }
 
     // MARK: Copies

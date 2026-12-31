@@ -10,8 +10,11 @@ protocol MacPhotosSource: AnyObject {
     /// "ask" (never asked), "no" (refused, or not allowed on this Mac), "yes".
     var access: String { get }
     func ask() async
-    func list() async -> [MacPhotos.Item]
+    /// Newest first, a part at a time: Photos takes about 1 ms to name one file (measured: 14,051 in 20 s, no faster in parallel).
+    func list(_ part: @escaping @MainActor ([MacPhotos.Item]) -> Void) async
     func thumb(_ id: String, px: Int) async -> Data?
+    /// Whether the original is on this Mac, not only a small version of it. About 10 ms; nothing is fetched or kept.
+    func isHere(_ id: String) async -> Bool
     /// Writes the original to `to` and reads it back; `.cloud` when it is only in iCloud.
     func copy(_ id: String, to: URL) async -> MacPhotos.Copied
 }
@@ -45,22 +48,56 @@ final class MacPhotosLibrary: MacPhotosSource {
     }
     func ask() async { _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite) }
 
-    func list() async -> [MacPhotos.Item] {
-        guard access == "yes" else { return [] }
-        return await Task.detached(priority: .utility) {
+    func list(_ part: @escaping @MainActor ([MacPhotos.Item]) -> Void) async {
+        guard access == "yes" else { return }
+        await Task.detached(priority: .userInitiated) {
             let o = PHFetchOptions()
             o.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-            var out: [MacPhotos.Item] = []
-            PHAsset.fetchAssets(with: o).enumerateObjects { a, _, _ in
-                autoreleasepool {
-                    guard a.mediaType == .image || a.mediaType == .video, let r = Self.original(a) else { return }
-                    let name = r.originalFilename
-                    guard PhoneBrowse.isName(name) || OverlapRule.ext(name) == "arw" else { return }
-                    out.append(.init(id: a.localIdentifier, name: name, bytes: Self.size(r), at: a.creationDate, w: a.pixelWidth, h: a.pixelHeight, sec: a.duration, live: a.mediaSubtypes.contains(.photoLive)))
-                }
+            let all = PHAsset.fetchAssets(with: o)
+            var at = 0
+            while at < all.count {
+                let end = min(all.count, at + (at == 0 ? 300 : 1000))
+                let some = Self.items(all.objects(at: IndexSet(at ..< end)))
+                await part(some)
+                at = end
             }
-            return out
         }.value
+    }
+    nonisolated private static func items(_ assets: [PHAsset]) -> [MacPhotos.Item] {
+        var out: [MacPhotos.Item] = []
+        for a in assets {
+            autoreleasepool {
+                guard a.mediaType == .image || a.mediaType == .video, let r = Self.original(a) else { return }
+                let name = r.originalFilename
+                guard PhoneBrowse.isName(name) || OverlapRule.ext(name) == "arw" else { return }
+                out.append(.init(id: a.localIdentifier, name: name, bytes: Self.size(r), at: a.creationDate, w: a.pixelWidth, h: a.pixelHeight, sec: a.duration, live: a.mediaSubtypes.contains(.photoLive)))
+            }
+        }
+        return out
+    }
+
+    func isHere(_ id: String) async -> Bool {
+        guard access == "yes", let r = Self.asset(id).flatMap(Self.original) else { return false }
+        let o = PHAssetResourceRequestOptions()
+        o.isNetworkAccessAllowed = false
+        let first = First()
+        return await withCheckedContinuation { c in
+            first.set(c)
+            let req = PHAssetResourceManager.default().requestData(for: r, options: o, dataReceivedHandler: { @Sendable _ in first.end(true) }, completionHandler: { @Sendable e in first.end(e == nil) })
+            first.stop { PHAssetResourceManager.default().cancelDataRequest(req) }
+        }
+    }
+    /// The first word on a request: bytes came (it is here, the rest is not wanted), or it ended without any.
+    nonisolated private final class First: @unchecked Sendable {
+        private let lock = NSLock()
+        private var c: CheckedContinuation<Bool, Never>?, cancel: (() -> Void)?, ended = false
+        func set(_ c: CheckedContinuation<Bool, Never>) { lock.withLock { self.c = c } }
+        func stop(_ f: @escaping () -> Void) { if lock.withLock({ if !ended { cancel = f }; return ended }) { f() } }
+        func end(_ here: Bool) {
+            let (k, f) = lock.withLock { let was = (c, cancel); c = nil; cancel = nil; ended = true; return was }
+            k?.resume(returning: here)
+            if here { f?() }
+        }
     }
 
     /// The file as it came in: the RAW of a RAW + JPEG pair, else the photo or the clip, never the edited rendition.

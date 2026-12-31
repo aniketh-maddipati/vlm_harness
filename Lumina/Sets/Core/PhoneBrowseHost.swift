@@ -107,15 +107,15 @@ final class PhoneBrowseHost {
         for i in items { counts[marks["phone|" + i.file.key]?.state ?? "new", default: 0] += 1 }
         let on = looking && !places.tethering()
         return ["link": on ? phone.link.rawValue : "none", "name": phone.name ?? NSNull(), "allowed": phone.id.map(gate.has) ?? false, "n": items.count,
-                "photos": items.filter { !$0.clip }.count, "clips": items.filter(\.clip).count, "other": other, "counts": counts, "matching": matching, "icloud": phone.icloud,
+                "photos": items.filter { !$0.clip }.count, "clips": items.filter(\.clip).count, "other": other, "counts": counts, "matching": matching || libraryReading, "icloud": phone.icloud,
                 "ask": !looking && !places.tethering(), "tether": places.tethering(), "why": (places.tethering() ? "Tether iPhone is on." : phone.why) ?? NSNull(), "copying": copying["phone"] ?? NSNull()]
     }
 
     // MARK: Photos
 
     private var library: [MacPhotos.Item] = [], libraryRead = false, libraryReading = false
-    /// Assets whose original turned out to be only in iCloud (found when one is copied; Photos does not say before).
-    private var cloud: Set<String> = []
+    /// Photos does not say where an original is; it is asked for the ones the phone has too, and found when one is copied.
+    private var cloud: Set<String> = [], held: Set<String> = []       // asked: only in iCloud, and on this Mac
 
     func photosOp(_ body: [String: Any]) async -> Any {
         switch body["act"] as? String {
@@ -123,7 +123,7 @@ final class PhoneBrowseHost {
         case "allow":
             if photos.access == "ask" { await photos.ask() }
             readLibrary()
-        case "again": libraryRead = false; readLibrary()
+        case "again": if !libraryReading { libraryRead = false; cloud = []; held = [] }; readLibrary()
         case "list": return page(body, photosRows())
         case "thumb":
             guard let id = body["id"] as? String, library.contains(where: { $0.id == id }) else { return NSNull() }
@@ -149,7 +149,14 @@ final class PhoneBrowseHost {
         guard photos.access == "yes", !libraryRead, !libraryReading else { return }
         libraryReading = true
         Task {
-            library = await photos.list()
+            var first = true
+            await photos.list { [weak self] some in
+                guard let self else { return }
+                if first { self.library = []; first = false }
+                self.library += some
+                self.places.say("photos", self.photosState())
+            }
+            if first { library = [] }
             libraryRead = true; libraryReading = false
             rematch()
             places.say("photos", photosState())
@@ -158,7 +165,7 @@ final class PhoneBrowseHost {
 
     func photosState() -> [String: Any] {
         ["access": photos.access, "reading": libraryReading, "n": library.count, "photos": library.filter { !$0.clip }.count, "clips": library.filter(\.clip).count,
-         "matching": matching, "copying": copying["photos"] ?? NSNull()]
+         "matching": matching || libraryReading, "copying": copying["photos"] ?? NSNull()]
     }
 
     // MARK: Lists
@@ -311,20 +318,35 @@ final class PhoneBrowseHost {
                 r = await Task.detached(priority: .utility) { [all] in OverlapRule.match(all) }.value
             }
             guard mine == generation else { return }
-            var next: [String: Mark] = [:]
-            for i in all.indices where all[i].place != .folder {
-                let kin = r.groups[r.of[i]].shots.filter { $0 != i }.map { all[$0] }
-                let on = kin.filter { $0.place != all[i].place }.prefix(20).map { s -> [String: Any] in
-                    s.place == .folder ? ["place": "folder", "folder": s.source, "rel": f.rels[s.id] ?? s.name] : ["place": s.place.rawValue, "id": s.id]
+            show(all, r, f.rels)
+            // "Here" is only said of an original that is here: Photos may hold just a small version of it.
+            var asked = 0
+            for i in all.indices where all[i].place == .phone {
+                for j in r.groups[r.of[i]].shots where all[j].place == .photos && !all[j].cloud && !held.contains(all[j].id) {
+                    let here = await photos.isHere(all[j].id)
+                    guard mine == generation else { return }
+                    if here { held.insert(all[j].id) } else { cloud.insert(all[j].id); all[j].cloud = true }
+                    asked += 1
                 }
-                let state = all[i].place == .phone ? OverlapRule.onMac(i, r, all).rawValue : kin.contains { $0.place == .folder } ? "here" : "new"
-                next[all[i].place.rawValue + "|" + all[i].id] = Mark(state: state, on: Array(on))
             }
-            marks = next
+            if asked > 0 { show(all, r, f.rels) }
             matching = false
             places.say("phone", phoneState())
             places.say("photos", photosState())
         }
+    }
+
+    private func show(_ all: [OverlapRule.Shot], _ r: OverlapRule.Result, _ rels: [String: String]) {
+        var next: [String: Mark] = [:]
+        for i in all.indices where all[i].place != .folder {
+            let kin = r.groups[r.of[i]].shots.filter { $0 != i }.map { all[$0] }
+            let on = kin.filter { $0.place != all[i].place }.prefix(20).map { s -> [String: Any] in
+                s.place == .folder ? ["place": "folder", "folder": s.source, "rel": rels[s.id] ?? s.name] : ["place": s.place.rawValue, "id": s.id]
+            }
+            let state = all[i].place == .phone ? OverlapRule.onMac(i, r, all).rawValue : kin.contains { $0.place == .folder } ? "here" : "new"
+            next[all[i].place.rawValue + "|" + all[i].id] = Mark(state: state, on: Array(on))
+        }
+        marks = next
     }
 
     private static func digest(_ file: URL) async -> String? { await Task.detached(priority: .utility) { try? SetsFileOps.sha256(file: file) }.value }
