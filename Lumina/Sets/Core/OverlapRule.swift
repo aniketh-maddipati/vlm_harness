@@ -2,7 +2,7 @@ import Foundation
 
 /// The same shot can be on the phone, in the Photos library and in a folder. This says which files are one shot, so it is
 /// shown once with a mark per place it lives (`PhoneBrowseHost`, `MacPhotosHost`). It only reads names, times, cameras,
-/// sizes and, when those leave it open, a fingerprint of the bytes; nothing is ever merged, moved or deleted.
+/// sizes and, when those leave it open, a hash of the bytes; nothing is ever merged, moved or deleted.
 ///
 /// Two files are one shot when
 ///  - their bytes have the same fingerprint, or
@@ -29,7 +29,7 @@ nonisolated enum OverlapRule {
         var camera = ""
         var pixels = 0                 // width × height, 0: not known
         var cloud = false              // Photos: the original is known not to be on this Mac
-        var print: String?             // the bytes' fingerprint, once asked for
+        var print: String?             // the bytes' SHA-256, once asked for
     }
 
     // MARK: Names

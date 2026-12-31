@@ -1,7 +1,6 @@
 #if DEBUG
 import AVFoundation
 import Foundation
-import ImageCaptureCore
 import ImageIO
 
 /// The page's `phoneBrowse` and `macPhotos` (Debug builds): what is on the iPhone and in the Photos library, each shot
@@ -37,15 +36,22 @@ final class PhoneBrowseHost {
 
     private var items: [PhoneBrowse.Item] = [], other = 0
     private var looking = false
+    /// `allow` was clicked before a phone was seen: the first one that shows is let in.
+    private var letting = false
 
     func phoneOp(_ body: [String: Any]) async -> Any {
         switch body["act"] as? String {
         case nil, "state":
             if places.tethering() { return phoneState() }
-            if !looking { looking = true; phone.look() }
+            // With a phone on the cable, looking is what makes macOS ask ("access files on a removable volume", measured
+            // 2026-12-30). So before the first yes nothing looks, and the prompt comes with the click on `allow`.
+            if !gate.phones.isEmpty { look() }
             autoOpen()
         case "allow":
-            if let id = phone.id { gate.letIn(id, name: phone.name ?? "iPhone"); phone.open() }
+            if places.tethering() { return phoneState() }
+            letting = true
+            look()
+            letIn()
         case "forget":
             if let id = phone.id { gate.forget(id) }
             stop()
@@ -64,8 +70,9 @@ final class PhoneBrowseHost {
                     guard let file = got.0 else { return .no(got.1 ?? "the download failed") }
                     let bytes = i.file.bytes
                     guard await Task.detached(operation: { PhoneBrowse.whole(file, bytes: bytes) }).value else { return .no("the download is not whole") }
-                    // The phone's own fingerprint of the bytes, when it gives one, against the file that came.
-                    if let there = await phone.fingerprint(i.file.key), let here = await Self.fingerprint(file), there != here { return .no("the copy does not match the phone") }
+                    // The bytes on the phone, read a second time, against the file that came.
+                    guard let there = await phone.digest(i.file.key) else { return .no("could not be checked against the phone") }
+                    guard there == (await Self.digest(file)) else { return .no("the copy does not match the phone") }
                     return .ok(file)
                 }
             })
@@ -75,12 +82,20 @@ final class PhoneBrowseHost {
         return phoneState()
     }
 
+    private func look() { if !looking { looking = true; phone.look() } }
+    private func letIn() {
+        guard letting, let id = phone.id, phone.link != .none else { return }
+        letting = false
+        gate.letIn(id, name: phone.name ?? "iPhone")
+        phone.open()
+    }
     /// Tether iPhone and this never hold the phone at once: it wants the phone's JPEGs, this its originals.
-    func stop() { looking = false; cancelled.insert("phone"); phone.stop(); items = []; other = 0; rematch() }
+    func stop() { looking = false; letting = false; cancelled.insert("phone"); phone.stop(); items = []; other = 0; rematch() }
 
     private func autoOpen() { if phone.link == .seen, let id = phone.id, gate.has(id) { phone.open() } }
 
     private func phoneChanged() {
+        letIn()
         autoOpen()
         let next = phone.link == .ready ? PhoneBrowse.items(phone.files) : (items: [], other: 0)
         if next.items != items { items = next.items; other = next.other; rematch() }
@@ -93,7 +108,7 @@ final class PhoneBrowseHost {
         let on = looking && !places.tethering()
         return ["link": on ? phone.link.rawValue : "none", "name": phone.name ?? NSNull(), "allowed": phone.id.map(gate.has) ?? false, "n": items.count,
                 "photos": items.filter { !$0.clip }.count, "clips": items.filter(\.clip).count, "other": other, "counts": counts, "matching": matching, "icloud": phone.icloud,
-                "tether": places.tethering(), "why": (places.tethering() ? "Tether iPhone is on." : phone.why) ?? NSNull(), "copying": copying["phone"] ?? NSNull()]
+                "ask": !looking && !places.tethering(), "tether": places.tethering(), "why": (places.tethering() ? "Tether iPhone is on." : phone.why) ?? NSNull(), "copying": copying["phone"] ?? NSNull()]
     }
 
     // MARK: Photos
@@ -263,12 +278,14 @@ final class PhoneBrowseHost {
     private var generation = 0
     /// How many files the bytes are asked of in one match: each is read whole.
     static let maxPrints = 200
+    /// And how much is read off the phone for it: about half a minute of cable.
+    static let maxRead: Int64 = 1 << 30
 
     /// Works the marks out again: the phone, Photos and Import's folders, whichever are there. Folder files are read (their
     /// heads) only when their name or size is one the phone or Photos has.
     func rematch() {
         generation += 1
-        let mine = generation, p = items.map(PhoneBrowse.shot), l = library.map { MacPhotos.shot($0, cloud: cloud.contains($0.id)) }
+        let mine = generation, p = items.map { PhoneBrowse.shot($0) }, l = library.map { MacPhotos.shot($0, cloud: cloud.contains($0.id)) }
         guard !(p.isEmpty && l.isEmpty) else { marks = [:]; matching = false; return }
         matching = true
         let folders = places.folders()
@@ -278,12 +295,16 @@ final class PhoneBrowseHost {
             var all = p + l + f.shots
             var r = await Task.detached(priority: .utility) { [all] in OverlapRule.match(all) }.value
             if !r.ask.isEmpty {
-                var asked = 0
+                var asked = 0, read: Int64 = 0, sizes: Set<Int64> = []       // only files of one size are ever asked about
                 for i in Set(r.ask.flatMap { [$0.0, $0.1] }).sorted() where asked < Self.maxPrints {
                     guard mine == generation else { return }
                     switch all[i].place {
-                    case .phone: all[i].print = await phone.fingerprint(all[i].id); asked += 1
-                    case .folder: if let u = f.urls[all[i].id] { all[i].print = await Self.fingerprint(u); asked += 1 }
+                    case .phone:
+                        guard read + all[i].bytes <= Self.maxRead else { continue }
+                        read += all[i].bytes; asked += 1
+                        all[i].print = await phone.digest(all[i].id)
+                        if all[i].print != nil { sizes.insert(all[i].bytes) }
+                    case .folder: if sizes.contains(all[i].bytes), let u = f.urls[all[i].id] { all[i].print = await Self.digest(u); asked += 1 }
                     case .photos: break                  // reading an original out of Photos to compare it is not worth the wait
                     }
                 }
@@ -306,7 +327,7 @@ final class PhoneBrowseHost {
         }
     }
 
-    private static func fingerprint(_ file: URL) async -> String? { await Task.detached(priority: .utility) { ICCameraFile.fingerprintForFile(at: file) }.value }
+    private static func digest(_ file: URL) async -> String? { await Task.detached(priority: .utility) { try? SetsFileOps.sha256(file: file) }.value }
 }
 
 /// The files in Import's folders that may be a shot the phone or Photos has.

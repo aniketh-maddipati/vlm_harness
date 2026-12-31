@@ -45,12 +45,14 @@ nonisolated enum PhoneBrowse {
         return (out.sorted { ($0.file.at ?? .distantPast, $0.file.key) > ($1.file.at ?? .distantPast, $1.file.key) }, files.count - mine.count)
     }
 
-    static func shot(_ i: Item) -> OverlapRule.Shot {
-        .init(id: i.file.key, place: .phone, name: i.file.name, bytes: i.file.bytes, at: i.file.at?.timeIntervalSince1970, pixels: i.file.w * i.file.h)
+    /// The phone hands over the camera's clock read in this Mac's time zone, not the true instant, and never says which zone
+    /// the shot was in (measured 2026-12-30: 159 of 159 photos). So it goes to the rule as a clock without a zone.
+    static func shot(_ i: Item, mac: TimeZone = .current) -> OverlapRule.Shot {
+        .init(id: i.file.key, place: .phone, name: i.file.name, bytes: i.file.bytes, at: i.file.at.map { $0.timeIntervalSince1970 + Double(mac.secondsFromGMT(for: $0)) }, zoned: false, pixels: i.file.w * i.file.h)
     }
 
     /// A download is whole when it has the size the phone gave and starts like its kind. The bytes are compared after that,
-    /// by fingerprint when the phone gives one, and by SHA-256 from here to the folder (`SetsFileOps.copyVerified`).
+    /// against a second read of the phone, and by SHA-256 from here to the folder (`SetsFileOps.copyVerified`).
     static func whole(_ url: URL, bytes: Int64) -> Bool {
         guard let h = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? h.close() }

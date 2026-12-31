@@ -22,14 +22,16 @@ func phone() async {
     var t = Date(), got = 0
     for i in items.prefix(24) { if await d.thumb(i.file.key, px: 360) != nil { got += 1 } }
     say("24 newest thumbnails: \(got) came, \(ms(t))")
-    for i in [items.first { !$0.clip }, items.filter(\.clip).min { $0.file.bytes < $1.file.bytes }].compactMap({ $0 }) {
+    say("originals asked for and given: \(d.originalsOn)")
+    let clips = items.filter { $0.clip && $0.file.bytes < 500_000_000 }.sorted { $0.file.bytes < $1.file.bytes }
+    for i in [items.first { !$0.clip }, items.first { OverlapRule.ext($0.file.name) == "jpg" }, clips.first, clips.last].compactMap({ $0 }) {
         t = Date()
         let (u, why) = await d.download(i.file.key, into: tmp, as: UUID().uuidString + "." + OverlapRule.ext(i.file.name))
         guard let u else { say("copy failed: \(why ?? "?")"); continue }
         say("copied one \(OverlapRule.ext(i.file.name)), \(i.file.bytes / 1_000_000) MB, \(ms(t)), whole: \(PhoneBrowse.whole(u, bytes: i.file.bytes))")
         t = Date()
-        let there = await d.fingerprint(i.file.key), took = ms(t), here = ICCameraFile.fingerprintForFile(at: u)
-        say("fingerprint from the phone: \(there == nil ? "none" : "yes") (\(took)), same as the copy's: \(there != nil && there == here)")
+        let there = await d.digest(i.file.key), took = ms(t), here = try? SetsFileOps.sha256(file: u)
+        say("read again to check: \(there == nil ? "failed" : "yes") (\(took)), same as the copy: \(there != nil && there == here)")
         try? FileManager.default.removeItem(at: u)
     }
     d.stop()

@@ -21,11 +21,12 @@ final class PhoneBrowseTests: XCTestCase {
         var icloud = false
         var files: [PhoneBrowse.File] = []
         var bytes: [String: Data] = [:]
-        var prints: [String: String] = [:]
-        var plugged = true, opens = 0, stops = 0, downloads: [String] = []
+        /// What a second read of the phone gives: the file's own bytes unless said otherwise.
+        var digests: [String: String?] = [:]
+        var plugged = true, looks = 0, opens = 0, stops = 0, downloads: [String] = []
         var needsTrust = false
         var onDownload: (() -> Void)?
-        func look() { if plugged { link = .seen; onChange?() } }
+        func look() { looks += 1; if plugged { link = .seen; onChange?() } }
         func open() {
             opens += 1
             if needsTrust { link = .locked; why = "Unlock the iPhone and tap Trust." } else { link = .ready; why = nil }
@@ -33,7 +34,7 @@ final class PhoneBrowseTests: XCTestCase {
         }
         func stop() { stops += 1; link = .none }
         func thumb(_ key: String, px: Int) async -> Data? { Data("thumb\(px)".utf8) }
-        func fingerprint(_ key: String) async -> String? { prints[key] }
+        func digest(_ key: String) async -> String? { digests[key] ?? bytes[key].map { SetsFileOps.sha256($0) } }
         func download(_ key: String, into dir: URL, as name: String) async -> (URL?, String?) {
             downloads.append(key)
             onDownload?()
@@ -123,14 +124,17 @@ final class PhoneBrowseTests: XCTestCase {
         _ = p.add("IMG_0001.HEIC", Data(count: 20), at: t0)
         let b = bridge(p)
         var s = await call(b, "phoneBrowse")
-        XCTAssertEqual(s["link"] as? String, "seen")
+        XCTAssertEqual(s["ask"] as? Bool, true)
+        XCTAssertEqual(s["link"] as? String, "none")
         XCTAssertEqual(s["allowed"] as? Bool, false)
-        XCTAssertEqual(p.opens, 0, "nothing on it is read before the yes")
+        XCTAssertEqual([p.looks, p.opens], [0, 0], "looking is what makes macOS ask: not before the click")
         let before = await call(b, "phoneBrowse", ["act": "list"])
         XCTAssertEqual(names(before), [])
         s = await call(b, "phoneBrowse", ["act": "allow"])
         XCTAssertEqual(s["link"] as? String, "ready")
         XCTAssertEqual(s["n"] as? Int, 1)
+        XCTAssertEqual(s["ask"] as? Bool, false)
+        XCTAssertEqual([p.looks, p.opens], [1, 1])
 
         let again = FakePhone()
         s = await call(bridge(again), "phoneBrowse")                    // the next launch
@@ -139,10 +143,26 @@ final class PhoneBrowseTests: XCTestCase {
         let other = FakePhone(); other.id = "phone-b"
         s = await call(bridge(other), "phoneBrowse")
         XCTAssertEqual(s["link"] as? String, "seen", "someone else's phone waits")
+        XCTAssertEqual(other.opens, 0)
         let c = bridge(FakePhone())
         _ = await call(c, "phoneBrowse"); _ = await call(c, "phoneBrowse", ["act": "forget"])
         s = await call(bridge(FakePhone()), "phoneBrowse")
         XCTAssertEqual(s["allowed"] as? Bool, false)
+        XCTAssertEqual(s["ask"] as? Bool, true)
+    }
+
+    /// The yes before the cable, or while macOS is still asking: the phone that shows up next is the one meant.
+    func testAYesBeforeThePhoneIsSeenLetsTheNextOneIn() async throws {
+        let p = FakePhone(); p.plugged = false
+        let b = bridge(p)
+        var s = await call(b, "phoneBrowse", ["act": "allow"])
+        XCTAssertEqual(s["link"] as? String, "none")
+        XCTAssertEqual(s["ask"] as? Bool, false)
+        p.link = .seen; p.onChange?()
+        s = await call(b, "phoneBrowse")
+        XCTAssertEqual(s["link"] as? String, "ready")
+        XCTAssertEqual(s["allowed"] as? Bool, true)
+        XCTAssertEqual(p.opens, 1)
     }
 
     func testTrustNotTappedYetSaysSoAndNoPhoneIsNone() async throws {
@@ -195,12 +215,11 @@ final class PhoneBrowseTests: XCTestCase {
         try fm.createDirectory(at: trip, withIntermediateDirectories: true)
         let a = jpeg(0.1), c = jpeg(0.5, at: "2026:11:30 00:53:20", offset: "+00:00")       // t0 on the clock
         let p = FakePhone()
-        let kA = p.add("IMG_0001.JPG", a, at: t0 - 500), kC = p.add("IMG_0003.JPG", c, at: t0, w: 32, h: 24)
+        _ = p.add("IMG_0001.JPG", a, at: t0 - 500); let kC = p.add("IMG_0003.JPG", c, at: t0, w: 32, h: 24)
         _ = p.add("IMG_0002.HEIC", Data(count: 40), at: t0 + 60, w: 40, h: 30)
         _ = p.add("IMG_0009.HEIC", Data(count: 41), at: t0 + 90)
         try a.write(to: trip.appendingPathComponent("Beach.jpg"))                           // renamed: only its bytes say so
         try c.write(to: trip.appendingPathComponent("IMG_0003 (1).JPG"))
-        p.prints[kA] = try XCTUnwrap(ICCFingerprint.of(trip.appendingPathComponent("Beach.jpg")))
         let ph = FakePhotos(); ph.access = "yes"
         ph.items = [.init(id: "asset-2", name: "IMG_0002.JPG", at: Date(timeIntervalSince1970: t0 + 60), w: 40, h: 30)]
         let b = bridge(p, ph, folders: [("trip", trip)])
@@ -244,7 +263,7 @@ final class PhoneBrowseTests: XCTestCase {
         let p = FakePhone()
         let short = p.add("IMG_0001.JPG", jpeg(0.1), at: t0), other = p.add("IMG_0002.JPG", jpeg(0.2), at: t0 + 1), gone = p.add("IMG_0003.JPG", jpeg(0.3), at: t0 + 2), good = p.add("IMG_0004.JPG", jpeg(0.4), at: t0 + 3)
         p.bytes[short] = p.bytes[short]!.dropLast(3)
-        p.prints[other] = "not these bytes"
+        p.digests[other] = "not these bytes"
         p.bytes[gone] = nil
         let b = bridge(p)
         _ = await call(b, "phoneBrowse"); _ = await call(b, "phoneBrowse", ["act": "allow"])
@@ -298,6 +317,29 @@ final class PhoneBrowseTests: XCTestCase {
         XCTAssertEqual(items.first { $0["id"] as? String == "far" }?["cloud"] as? Bool, true)
     }
 
+    func testACopyIsKeptOnlyWhenThePhonesBytesSaySo() async throws {
+        let p = FakePhone()
+        let good = p.add("IMG_0001.JPG", jpeg(0.1), at: 1_797_289_200), other = p.add("IMG_0002.JPG", jpeg(0.2), at: 1_797_289_201), silent = p.add("IMG_0003.JPG", jpeg(0.3), at: 1_797_289_202)
+        p.digests = [other: "not these bytes" as String?, silent: nil as String?]
+        let b = bridge(p)
+        _ = await call(b, "phoneBrowse"); _ = await call(b, "phoneBrowse", ["act": "allow"])
+        let r = await call(b, "phoneBrowse", ["act": "copy", "ids": [good, other, silent]])
+        XCTAssertEqual((r["copied"] as? [[String: Any]])?.compactMap { $0["name"] as? String }, ["IMG_0001.JPG"])
+        XCTAssertEqual(Set((r["failed"] as? [[String: Any]] ?? []).compactMap { $0["why"] as? String }), ["the copy does not match the phone", "could not be checked against the phone"])
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: into.appendingPathComponent("iPhone 2026-12-14/iPhone").path), ["IMG_0001.JPG"])
+    }
+
+    /// A photo taken at 13:42:35 in Rome (+02:00), looked at on a Mac in Chicago (-05:00): the phone says 13:42:35 Chicago time.
+    func testThePhonesClockIsTheCamerasReadInTheMacsZone() {
+        let mac = TimeZone(secondsFromGMT: -5 * 3600)!, wall = 1_795_873_355.0
+        let file = PhoneBrowse.File(key: "k", name: "GX010042.JPG", folder: "", bytes: 9, at: Date(timeIntervalSince1970: wall + 5 * 3600), w: 0, h: 0)
+        let there = PhoneBrowse.shot(PhoneBrowse.items([file]).items[0], mac: mac)
+        XCTAssertEqual(there.at, wall)
+        func here(_ late: Double) -> OverlapRule.Shot { .init(id: "f", place: .folder, name: "GX010042.JPG", bytes: 9, at: wall - 2 * 3600 + late) }
+        XCTAssertEqual(OverlapRule.compare(there, here(0.6)), .same)
+        XCTAssertEqual(OverlapRule.compare(there, here(40)), .different)
+    }
+
     func testTheEXIFClock() {
         XCTAssertEqual(MacFolderShots.when("2026:11:28 13:42:35", sub: "500", offset: "+09:00").0, 1_795_840_955.5)
         XCTAssertEqual(MacFolderShots.when("2026:11:28 13:42:35", sub: nil, offset: "-03:30").0, 1_795_885_955)
@@ -305,6 +347,3 @@ final class PhoneBrowseTests: XCTestCase {
         XCTAssertNil(MacFolderShots.when("0000:00:00 00:00:00", sub: nil, offset: nil).0)
     }
 }
-
-import ImageCaptureCore
-private enum ICCFingerprint { static func of(_ u: URL) -> String? { ICCameraFile.fingerprintForFile(at: u) } }

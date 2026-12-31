@@ -27,7 +27,8 @@ protocol PhoneDevice: AnyObject {
     func open()
     func stop()
     func thumb(_ key: String, px: Int) async -> Data?
-    func fingerprint(_ key: String) async -> String?
+    /// SHA-256 of the file as it is on the phone, read over the cable. nil: it could not be read to its end.
+    func digest(_ key: String) async -> String?
     func download(_ key: String, into dir: URL, as name: String) async -> (URL?, String?)
     func cancel()
 }
@@ -43,11 +44,13 @@ final class PhoneBrowseDevice: NSObject, PhoneDevice, ICDeviceBrowserDelegate, I
     private(set) var why: String?
     private(set) var files: [PhoneBrowse.File] = []
     var icloud: Bool { camera?.iCloudPhotosEnabled ?? false }
+    var originalsOn: Bool { camera?.mediaPresentation == .originalAssets }
     private var browser: ICDeviceBrowser?
     private var camera: ICCameraDevice?
     private var held: [String: ICCameraFile] = [:]
     private var wanted = false
     private var progress: Progress?
+    private var stops = 0
     /// Questions the phone has not answered yet: unplugged, it may never, so they end then.
     private var pending: [UUID: () -> Void] = [:]
 
@@ -100,10 +103,21 @@ final class PhoneBrowseDevice: NSObject, PhoneDevice, ICDeviceBrowserDelegate, I
         return await answer { once in f.requestThumbnailData(options: [.imageSourceThumbnailMaxPixelSize: px]) { @Sendable data, _ in once.end(data) } }
     }
 
-    func fingerprint(_ key: String) async -> String? {
-        guard let f = held[key] else { return nil }
-        if let p = f.fingerprint { return p }
-        return await answer { once in f.requestFingerprint { @Sendable p, _ in once.end(p) } }
+    /// The phone's own fingerprint (`requestFingerprint`) is of another kind than the one the Mac makes of a file: on the
+    /// same bytes they never agree (measured 2026-12-30, 15 of 15), so the bytes themselves are read, 8 MB at a time.
+    func digest(_ key: String) async -> String? {
+        guard let f = held[key], f.fileSize > 0 else { return nil }
+        let size = off_t(f.fileSize), mine = stops
+        var hash = SHA256(), at: off_t = 0
+        while at < size {
+            guard mine == stops else { return nil }
+            let n = min(8 << 20, size - at), from = at
+            let got: Data? = await answer { once in f.requestReadData(atOffset: from, length: n) { @Sendable data, _ in once.end(data) } }
+            guard let got, !got.isEmpty else { return nil }
+            hash.update(data: got)
+            at += off_t(got.count)
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     func download(_ key: String, into dir: URL, as name: String) async -> (URL?, String?) {
@@ -117,7 +131,7 @@ final class PhoneBrowseDevice: NSObject, PhoneDevice, ICDeviceBrowserDelegate, I
         return (dir.appendingPathComponent(got.0 ?? name), nil)
     }
 
-    func cancel() { progress?.cancel(); progress = nil }
+    func cancel() { stops += 1; progress?.cancel(); progress = nil }
 
     // MARK: Finding it
 
@@ -153,9 +167,14 @@ final class PhoneBrowseDevice: NSObject, PhoneDevice, ICDeviceBrowserDelegate, I
         } else {
             why = nil
             link = .reading
-            if cam.capabilities.contains(ICDeviceCapability.cameraDeviceSupportsHEIF.rawValue) { cam.mediaPresentation = .originalAssets }
+            originals(cam)
         }
         onChange?()
+    }
+    /// HEIC as HEIC. The phone says it can only some time after the session opened, so this is asked at each step until it holds.
+    private func originals(_ cam: ICCameraDevice) {
+        guard cam.capabilities.contains(ICDeviceCapability.cameraDeviceSupportsHEIF.rawValue), cam.mediaPresentation != .originalAssets else { return }
+        cam.mediaPresentation = .originalAssets
     }
     func device(_ device: ICDevice, didCloseSessionWithError error: Error?) {
         guard device === camera, link != .seen else { return }
@@ -184,6 +203,7 @@ final class PhoneBrowseDevice: NSObject, PhoneDevice, ICDeviceBrowserDelegate, I
 
     func deviceDidBecomeReady(withCompleteContentCatalog device: ICCameraDevice) {
         guard device === camera else { return }
+        originals(device)
         files = []; held = [:]
         take(device.mediaFiles ?? [])
         why = nil
@@ -219,7 +239,7 @@ final class PhoneBrowseDevice: NSObject, PhoneDevice, ICDeviceBrowserDelegate, I
     func cameraDevice(_ camera: ICCameraDevice, didReceiveThumbnail thumbnail: CGImage?, for item: ICCameraItem, error: Error?) {}
     func cameraDevice(_ camera: ICCameraDevice, didReceiveMetadata metadata: [AnyHashable: Any]?, for item: ICCameraItem, error: Error?) {}
     func cameraDevice(_ camera: ICCameraDevice, didRenameItems items: [ICCameraItem]) {}
-    func cameraDeviceDidChangeCapability(_ camera: ICCameraDevice) {}
+    func cameraDeviceDidChangeCapability(_ camera: ICCameraDevice) { if camera === self.camera { originals(camera) } }
     func cameraDevice(_ camera: ICCameraDevice, didReceivePTPEvent eventData: Data) {}
 }
 #endif

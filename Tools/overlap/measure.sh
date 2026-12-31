@@ -15,7 +15,9 @@ swiftc -D DEBUG -swift-version 5 -default-isolation MainActor -o "$A/MacOS/measu
 cat > "$A/Info.plist" <<P
 <?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.lumina.measure.phone</string><key>CFBundleName</key><string>Lumina Measure</string><key>CFBundleExecutable</key><string>measure</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/><key>NSPhotoLibraryUsageDescription</key><string>A measurement for Lumina: counts and times only. Nothing in Photos is changed.</string></dict></plist>
 P
-codesign -f -s - --entitlements Config/Lumina-Sets-Debug.entitlements "$B/Lumina Measure.app" 2>/dev/null
+# signed as one person's app when this Mac can: macOS then remembers the answer; ad hoc, every build is asked about again
+ID=$(security find-identity -v -p codesigning | awk '/"Apple Development/ {print $2; exit}')
+codesign -f -s "${ID:--}" --entitlements Config/Lumina-Sets-Debug.entitlements "$B/Lumina Measure.app" 2>/dev/null
 LOG="$OUT/measure-$WHAT.log"; : > "$LOG"
 # opened, not run: macOS then asks in this app's name, not the terminal's
 python3 Scripts/test_guard.py run --name phone-measure --limit 80 -- open -W -n --stdout "$LOG" "$B/Lumina Measure.app" --args "$WHAT"

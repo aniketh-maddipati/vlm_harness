@@ -7,8 +7,8 @@ changed; copies are verified; nothing leaves the Mac. Both ops answer Photos' pa
 
 | `act` | Does | Answers |
 |---|---|---|
-| none or `state` | starts looking for a phone; opens one that was let in before | the state |
-| `allow` | the one gate: lets this phone in, remembered per phone, and opens it | the state |
+| none or `state` | nothing before the first yes (`ask: true`); after it, looks for a phone and opens one that was let in | the state |
+| `allow` | the one gate: starts looking (**this is when macOS asks**), lets the phone in that shows up, remembered per phone, and opens it | the state |
 | `forget`, `off` | forgets this phone · stops looking | the state |
 | `list` | `from`, `n` (≤ 500), `kind`: `photo` / `clip`, `only`: `new` (all whose best original is not here yet) or one state | `{total, all, from, items}` |
 | `thumb` | `id`, `px` (64 to 1024) | a JPEG `data:` URL, or null |
@@ -17,7 +17,9 @@ changed; copies are verified; nothing leaves the Mac. Both ops answer Photos' pa
 | `cancel` | stops the copy | the state |
 | `match` | works the marks out again (after a folder was added on Import) | the state |
 
-- State: `{link, name, allowed, n, photos, clips, other, counts: {new, better, maybe, here}, matching, icloud, tether, why, copying: {done, of, failed} | null}`.
+- State: `{ask, link, name, allowed, n, photos, clips, other, counts: {new, better, maybe, here}, matching, icloud, tether, why, copying: {done, of, failed} | null}`.
+- `ask`: true means Lumina has not looked: show "Connect iPhone" and call `allow` on the click. Never call `allow` by itself.
+  While macOS's question is open, or after a no, `link` stays `none`: the Mac does not say which.
 - `link`: `none`, `seen` (show the gate), `opening`, `locked` (show `why`; it goes on by itself), `reading`, `ready`.
 - Item: `{id, name, kind, bytes, at (ms), w, h, sec, live, edited, state, on: [{place: "photos", id} | {place: "folder", folder, rel}]}`. Newest first.
 - `state`: `new` not on this Mac · `better` only a lesser copy is here · `maybe` could not be told · `here`.
@@ -41,18 +43,24 @@ Ordinary folders stay Import's. Its folders (cards left out) are what the marks 
 
 | | How it is known |
 |---|---|
-| Looking for a phone raises no prompt, with or without the USB key | measured, sandboxed app, no phone attached |
+| **With a phone on the cable, looking raises one macOS prompt**: "… would like to access files on a removable volume". It comes from `ptpcamerad` the moment an app looks, before it opens anything; the phone is not shown to the app until the answer | measured on the owner's iPhone, 2026-12-30 (four times) |
+| macOS remembers the answer for an app signed as the same developer (Lumina Dev and the shipped app are); an ad hoc build is asked again each time | measured |
+| With no phone attached, looking raises no prompt | measured, sandboxed app |
+| This phone was trusted by this Mac already: Trust and Allow accessory were not asked. "Locked" flashes by on an unlocked phone | measured; **a phone new to the Mac: not measured** |
+| 357 files listed at once (under 0.1 s) after the answer: 197 photos, 145 clips shown. 24 thumbnails in 1.0 s | measured |
+| Copying: 6 MB HEIC 0.2 s; 764 MB clip 19 s (39 MB/s). Reading it again to check takes about as long again (263 MB: 6.6 s + 8.4 s) | measured |
+| The phone's fingerprint and the Mac's never agree on the same bytes (15 of 15 differ), so neither is used: the phone's bytes are read again and hashed | measured |
+| The phone's times are the camera's clock read in this Mac's zone, not the true instant (159 of 159 photos to the second; the true instant for 1) | measured |
+| Originals (HEIC as HEIC) can only be asked for after the session opened; asked then, they are given | measured |
 | Reading the Photos status raises no prompt; before asking it is "not determined" | measured, sandboxed app |
 | Apple's file fingerprint is of the bytes: a renamed copy has the same one, other bytes another; no key needed | measured on test files, sandboxed app |
 | A sandboxed app sees no phone without `device.usb` | measured 2026-12-03 |
 | ImageCaptureCore on macOS has no permission call of its own (iOS only) | SDK headers |
 | macOS has no read-only Photos grant: "add only" or everything | SDK headers |
 | With the network off, an original only in iCloud fails with its own error; it is not fetched | SDK headers; the code path tested on a fake |
-| **Which prompts a real phone raises, and when** (Allow accessory, Trust, locked) | **not measured: needs the phone** |
-| **List time, thumbnail and copy speed, whether the phone gives fingerprints** | **not measured: needs the phone** |
 | **Photos' prompt, list time, share of originals only in iCloud** | **not measured: needs the owner's click** |
 
-`bash Tools/overlap/measure.sh phone` and `LUMINA_ASK=1 bash Tools/overlap/measure.sh photos` measure the last three.
+`bash Tools/overlap/measure.sh phone` and `LUMINA_ASK=1 bash Tools/overlap/measure.sh photos` measure these again (the first changes nothing on the phone; the second raises Photos' prompt).
 
 **Without a cable.** The headers name a "proximity" transport (macOS 14) but no way to ask for it, and nothing says an iPhone
 offers its library over it. Not tested with a phone. Lumina takes a phone on USB only; AirDrop stays the way without a cable.
@@ -76,4 +84,5 @@ exports, one duplicate), **0 wrong**. Then each of the 300 phone files against a
 | renamed, or time lost, same bytes | 300 once the bytes are compared | `maybe` until then; at most 200 files are compared at a time |
 | renamed **and** converted | 0 of 300 | comes up as new: copied twice, never lost |
 
-The changes were made up; the files, names and times are real. Not yet run against a real phone's list or a real Photos library.
+The changes were made up; the files, names and times are real. A real phone's list and copies have been read
+(2026-12-30), but not yet matched against the folders its shots were copied to, nor against a real Photos library.

@@ -171,6 +171,9 @@ click the first time and none after.
 `phoneBrowse` and `macPhotos` reach far more private pictures than a folder the user picks.
 - **The page asks for a file nobody chose.** Ids are only taken from the list the Mac made; copies go to one folder, never a
   card, never over a file. The page has no network (I5), so what it is shown stays here.
+- **macOS's own prompt is wide.** An app that looks for a phone is asked about as "access files on a removable volume", for all
+  of them, not for the phone (measured 2026-12-30). The sandbox still keeps cards and drives to the folders the user picked, and
+  Lumina looks for a phone only after `allow`.
 - **Another person's phone on the cable.** Seen, not read: each phone is let in once, by a click, and kept by a hash of its
   serial number. Another phone waits.
 - **macOS gives no read-only grant for Photos.** Read only is held by the code: `trust_check.py` fails on any change request,
