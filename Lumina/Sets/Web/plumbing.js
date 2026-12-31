@@ -401,6 +401,37 @@
     // `only` {id: [paths]}: of that source, just the files grabbed into Import's tray.
     open: (ids, side, to, at, only) => side === 'video' ? native('shelf', Object.assign({ act: 'open', ids, video: true }, at ? { at: at.rel } : {}, only ? { only } : {})) : shelfOpen && shelfOpen(ids, to, at, only),
   };
+  // What is on the iPhone on the cable and in Photos on this Mac (Debug builds: SetsBridge `phoneBrowse`, `macPhotos`; a Release
+  // build has neither, and `sources()` stays empty). They are no folders: each file has an id, and is copied before it opens.
+  // Here a file gets a path like a folder's ("2026-12-30/IMG_1.HEIC", a month when there are many), which is what Import shows.
+  const farOf = (id, op) => ({ id, op, st: null, rel: new Map(), of: new Map(), list: null });
+  const FAR = [farOf('cable:', 'phoneBrowse'), farOf('photos:', 'macPhotos')], farBy = id => FAR.find(f => f.id === id);
+  const farSay = (f, st) => { if (!st || typeof st !== 'object' || Array.isArray(st)) return st; const was = f.st; f.st = st; if (was && (was.n !== st.n || was.link !== st.link || JSON.stringify(was.counts) !== JSON.stringify(st.counts) || was.matching !== st.matching)) f.list = null; const I = window.LuminaImport; if (I && I.on && I.far) I.far(id2(f, was, st)); return st; };
+  const id2 = (f, was, st) => was && !st.copying && (was.n !== st.n || was.matching !== st.matching || JSON.stringify(was.counts) !== JSON.stringify(st.counts)) ? f.id : null;
+  const farAsk = (f, args) => native(f.op, args);
+  const farDay = (ms, month) => { if (ms == null) return 'No date'; const d = new Date(ms), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + (month ? '' : '-' + p(d.getDate())); };
+  const farRead = f => f.list || (f.list = (async () => {
+    const all = []; let r;
+    do { r = await farAsk(f, { act: 'list', from: all.length, n: 500 }); if (!r || !Array.isArray(r.items)) throw new Error('no list'); all.push(...r.items); } while (r.items.length && all.length < r.total);
+    const rel = new Map(), of = new Map(), month = all.length > 3000;
+    for (const x of all) { const m = /^(.*?)(\.[^.]*)?$/.exec(String(x.name).replace(/\//g, ':')), d = farDay(x.at, month); let p = d + '/' + m[0], n = 1; while (rel.has(p)) p = d + '/' + m[1] + ' (' + ++n + ')' + (m[2] || ''); rel.set(p, x); of.set(x.id, p); }
+    f.rel = rel; f.of = of; return all;
+  })().catch(e => { f.list = null; throw e; }));
+  const far = {
+    sources: () => FAR.filter(f => f.st).map(f => { const s = f.st, ph = f.id === 'cable:', c = s.counts || {}; return ph
+      ? { id: f.id, far: true, kind: 'phone', name: s.name || 'iPhone', ask: !!s.ask, shown: !s.ask && !!s.link && s.link !== 'none', there: s.link === 'ready', link: s.link, why: s.why || '', photos: s.photos || 0, clips: s.clips || 0, new: c.new || 0, matching: !!s.matching, icloud: !!s.icloud, copying: s.copying || null }
+      : { id: f.id, far: true, kind: 'photos', name: 'Photos', ask: s.access === 'ask', no: s.access === 'no', shown: s.access === 'yes', there: s.access === 'yes' && !(s.reading && !s.n), link: s.reading && !s.n ? 'reading' : 'ready', why: '', photos: s.photos || 0, clips: s.clips || 0, new: 0, matching: !!s.matching, copying: s.copying || null }; }),
+    connect: id => { const f = farBy(id); return farAsk(f, { act: 'allow' }).then(st => farSay(f, st)); },
+    forget: id => { const f = farBy(id); return farAsk(f, { act: 'forget' }).then(st => farSay(f, st)); },
+    choose: () => farAsk(FAR[0], { act: 'choose' }),
+    cancel: id => { const f = farBy(id); return farAsk(f, { act: 'cancel' }); },
+    files: async id => { const f = farBy(id); try { await farRead(f); } catch (_) { return null; } const P = [], V = [], have = []; f.rel.forEach((x, r) => { (x.kind === 'clip' ? V : P).push(r); if (x.state === 'here') have.push(r); }); return { photos: P, clips: V, have }; },
+    pic: async (id, rel, large) => { const f = farBy(id); if (!f.rel.has(rel)) try { await farRead(f); } catch (_) { return null; } const x = f.rel.get(rel); if (!x) return null; const u = await farAsk(f, { act: 'thumb', id: x.id, px: large ? 1024 : 480 }); return u ? { u, a: x.w && x.h ? x.w / x.h : 1.5 } : null; },
+    // Copies, checked by the Mac, into the dated folder; → {copied: [{rel, folder, to}], failed: [{rel, why}], needs, stopped, why}
+    copy: async (id, rels) => { const f = farBy(id); try { await farRead(f); } catch (_) { return { copied: [], failed: [], why: 'not connected · plug it back in' }; } const ids = rels.map(r => f.rel.get(r)).filter(Boolean).map(x => x.id), of = f.of, r = { copied: [], failed: [] }; for (let i = 0; i < ids.length && !r.stopped && !r.needs && !r.why; i += 5000) { const x = await farAsk(f, { act: 'copy', ids: ids.slice(i, i + 5000) }) || { why: 'could not copy' }; r.copied.push(...(x.copied || [])); r.failed.push(...(x.failed || [])); r.stopped = x.stopped; r.needs = x.needs; r.why = x.why; }   // the Mac takes 5,000 at a time
+      return { copied: (r.copied || []).filter(c => c.folder).map(c => ({ rel: of.get(c.id), folder: c.folder, to: c.rel })), failed: (r.failed || []).map(c => ({ rel: of.get(c.id), why: c.why || '' })), needs: !!r.needs, stopped: !!r.stopped, why: r.why || '' }; },
+  };
+  shelf.far = far;
   // The clips selected in Video, for the one Export (lumina-export.js): the Mac holds the Final Cut file Video's page built, and
   // saves it where Export says. What comes back has the clips' names and small pictures, never the file's text.
   const side = {
@@ -1786,6 +1817,9 @@ ${GLOSS}`;
       }, () => {});
     }
 
+    // The iPhone on the cable and Photos, to look through on Import. Asking for the state raises no prompt.
+    if (!cfg.parity && window.luminaSwitch && window.luminaSwitch.shelf) FAR.forEach(f => { farAsk(f, { act: 'state' }).then(st => farSay(f, st), () => {}); });
+
     // Sidecars (SAFETY.md 1): written by the Mac INTO the shoot folder, next to each RAW. Atomic,
     // .lumina-bak first, read back and compared; refused on a card. Per-file errors come back as
     // { name, reason } for the page's result list.
@@ -3155,6 +3189,8 @@ ${GLOSS}`;
     // A disk came or went (ImportShelf): the tiles ask again what is there.
     // ImportShelf.air: n arrived and were sorted (0: some moved), jpeg it can't read, the run one ⌘Z takes back.
     shelfAirdrop(b) { if (window.LuminaImport && window.LuminaImport.on) return window.LuminaImport.airdrop(b); const l = window.__lumina.logic(); if (b && b.n && l && l.say) l.say(b.n + ' from iPhone · on Import'); },
+    phoneBrowseState(st) { farSay(FAR[0], st); },
+    macPhotosState(st) { farSay(FAR[1], st); },
     shelfChanged() { if (window.LuminaImport && window.LuminaImport.on) window.LuminaImport.refresh(); },
     // SetsWindowController, back on Photos after the switch: the same tiles' shoot, read again.
     shelfOpen(ids, only) { return shelfOpen ? shelfOpen((ids || []).map(String), 'cull', null, only && Object.keys(only).length ? only : null) : undefined; },
