@@ -377,7 +377,7 @@
   // Import's folders and cards (ImportShelf), for the page's lumina-import.js. Present only where the app keeps the list.
   const shelfAdded = ids => window.LuminaImport && window.LuminaImport.on ? window.LuminaImport.refresh(false, ids || []) : undefined;
   const shelf = {
-    list: () => native('shelf', { act: 'list' }),
+    list: () => native('shelf', { act: 'list' }).then(r => { farMatch(r); return r; }),
     look: (id, again) => native('shelf', again ? { act: 'look', id, again: true } : { act: 'look', id }),
     facts: id => native('shelf', { act: 'facts', id }),
     // Every photo and clip inside one, by name, and one of them larger: lumina-files.js, what a click on a square shows.
@@ -421,6 +421,8 @@
     for (const x of all) { if (of.has(x.id)) continue; const m = /^(.*?)(\.[^.]*)?$/.exec(String(x.name).replace(/\//g, ':')), d = farDay(x.at); let p = d + '/' + m[0], n = 1; while (rel.has(p)) p = d + '/' + m[1] + ' (' + ++n + ')' + (m[2] || ''); rel.set(p, x); of.set(x.id, p); }
     f.all = all; f.rel = rel; f.of = of; return all;
   })(f.run).catch(e => { f.list = null; throw e; }));
+  // A folder came or went: what of the phone and of Photos is on this Mac is worked out again
+  let farShelf = null; const farMatch = r => { const k = ((r && r.sources) || []).map(s => s.id).sort().join('\n'), was = farShelf; farShelf = k; if (was != null && was !== k && far.sources().some(s => s.shown)) farAsk(FAR[0], { act: 'match' }).then(st => farSay(FAR[0], st), () => {}); };
   const far = {
     sources: () => FAR.filter(f => f.st).map(f => { const s = f.st, ph = f.id === 'cable:', c = s.counts || {}; return ph
       ? { id: f.id, far: true, kind: 'phone', name: s.name || 'iPhone', ask: !!s.ask, shown: !s.ask && !!s.link && s.link !== 'none', there: s.link === 'ready', link: s.link, why: s.why || '', photos: s.photos || 0, clips: s.clips || 0, new: c.new || 0, matching: !!s.matching, icloud: !!s.icloud, copying: s.copying || null }
