@@ -34,20 +34,25 @@
     return out;
   }
   const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare, base = r => r.replace(/^air:/, '').split('/').pop();
-  function tree(photos, clips) {
-    const top = { key: '', kids: new Map(), files: [], n: 0, v: 0 };
-    const add = (rel, vid) => { let at = top; const f = { rel, vid }, way = [top]; for (const d of describe(rel)) { let k = at.kids.get(d.key); if (!k) { k = { ...d, kids: new Map(), files: [], n: 0, v: 0 }; at.kids.set(d.key, k); } at = k; way.push(k); if (d.proxy) f.proxy = 1; } at.files.push(f); way.forEach(k => { if (vid) k.v++; else k.n++; }); };
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  // "2026-12-30" → "Wed, Dec 30", with the year when it is not this one
+  function when(s, now) { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s); return !m ? s : DAYS[new Date(+m[1], m[2] - 1, +m[3]).getDay()] + ', ' + MON[m[2] - 1] + ' ' + +m[3] + (+m[1] === (now || new Date()).getFullYear() ? '' : ', ' + m[1]); }
+  // `far`: a phone or a library, by day, the last day and the last shot first, as it gives them; `have`: what is on this Mac already.
+  function tree(photos, clips, far, have) {
+    const has = new Set(have || []), top = { key: '', kids: new Map(), files: [], n: 0, v: 0 };
+    const add = (rel, vid) => { let at = top; const f = { rel, vid, have: has.has(rel) ? 1 : 0 }, way = [top]; for (const d of describe(rel)) { let k = at.kids.get(d.key); if (!k) { k = { ...d, kids: new Map(), files: [], n: 0, v: 0 }; at.kids.set(d.key, k); } at = k; way.push(k); if (d.proxy) f.proxy = 1; } at.files.push(f); way.forEach(k => { if (vid) k.v++; else k.n++; }); };
     photos.forEach(r => add(r, 0)); clips.forEach(r => add(r, 1));
     const done = k => { k.files.sort((a, b) => byName(base(a.rel), base(b.rel))); let L = [...k.kids.values()].map(done);
       // a folder that holds one folder and nothing else is one line: "Trips / Kyoto"
       L = L.map(c => { while (!c.files.length && c.kids.length === 1 && !c.maker && !c.kids[0].maker) { const g = c.kids[0]; c = { ...g, name: c.name + ' / ' + g.name }; } return c; });
       k.kids = L.sort((a, b) => (a.proxy || 0) - (b.proxy || 0) || byName(a.name, b.name)); return k; };
+    if (far) { const L = [...top.kids.values()].sort((a, b) => (/^\d/.test(b.name) - /^\d/.test(a.name)) || (a.name < b.name ? 1 : -1)); L.forEach(k => { k.name = when(k.name); k.kids = []; }); return { ...top, kids: L, far: 1 }; }
     return done(top);
   }
   const label = k => k.proxy ? k.maker + ' proxies' : !k.maker ? k.name : k.n && k.v ? k.maker : k.maker + (k.v ? ' clips' : ' photos');
   const every = k => k.files.concat(...k.kids.map(every));
   // everything of a folder that a "take all" means: a proxy is a small copy of a clip that is there already
-  const real = k => k.proxy ? every(k) : every(k).filter(f => !f.proxy);
+  const real = k => k.proxy ? every(k) : every(k).filter(f => !f.proxy && !f.have);
   // The rows a width shows: folders, and the files of the open ones in even rows. Pure, so what a drag crosses is known off the screen too.
   const FH = 60, GAP = 6, CAP = 22, IND = 26;
   function rows(top, open, W, size) {
@@ -57,7 +62,7 @@
     const walk = (k, d) => { grid(k.files, d); for (const c of k.kids) { R.push({ t: 'f', y, h: FH, k: c, d }); y += FH; if (open(c)) walk(c, d + 1); } };
     walk(top, 0); return { R, flat, H: y };
   }
-  root.LuminaFiles = { describe, tree, label, rows, every, real };
+  root.LuminaFiles = { describe, tree, label, rows, every, real, when };
   if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = root.LuminaFiles; return; }
 
   // ---------- the page's half
@@ -76,7 +81,7 @@
 .lf-f .n{font-size:16px;overflow:hidden;text-overflow:ellipsis}.lf-f .t{color:#6F6A62;font-size:13px}.lf-f .c{color:#A8A297;font-size:13.5px}.lf-f .c i{font-style:normal;color:var(--vi);margin-left:10px}.lf-f .got{color:var(--ph);font-size:13.5px}
 .lf-f .s{margin-left:auto;display:flex;gap:3px;height:38px;overflow:hidden;border-radius:6px;opacity:1;transition:opacity var(--m-settle)}.lf-f.open .s{opacity:0}.lf-f .s u{display:block;width:57px;height:38px;background:#262421 50% 40%/cover}
 .lf-t{position:absolute;left:0;top:0;cursor:pointer}.lf-t u{position:absolute;inset:0;border-radius:4px;background:#262421 50% 40%/cover;transition:filter var(--m-snap)}.lf-t.mv,.lf-f.mv{transition:transform var(--m-settle)}.lf-t em{position:absolute;left:1px;right:1px;top:100%;height:${CAP}px;line-height:${CAP}px;font-style:normal;font-size:12px;color:#8B867E;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lf-t:hover u{filter:brightness(1.12)}.lf-t.on u{box-shadow:0 0 0 3px var(--ph)}.lf-t.on em{color:var(--ph)}.lf-t.at::after{content:"";position:absolute;inset:0;border-radius:4px;box-shadow:inset 0 0 0 2px #FFF6E4;pointer-events:none}.lf-t .v{position:absolute;left:7px;bottom:7px;width:17px;height:14px;fill:none;stroke:#fff;stroke-width:1.3;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))}.lf-t .v path{fill:#fff;stroke:none}
+.lf-t.have u{opacity:.34}.lf-t.have em{opacity:.6}.lf-t:hover u{filter:brightness(1.12)}.lf-t.on u{box-shadow:0 0 0 3px var(--ph)}.lf-t.on em{color:var(--ph)}.lf-t.at::after{content:"";position:absolute;inset:0;border-radius:4px;box-shadow:inset 0 0 0 2px #FFF6E4;pointer-events:none}.lf-t .v{position:absolute;left:7px;bottom:7px;width:17px;height:14px;fill:none;stroke:#fff;stroke-width:1.3;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))}.lf-t .v path{fill:#fff;stroke:none}
 .lf-m{position:absolute;z-index:3;pointer-events:none;border:1px solid rgba(255,210,122,.8);background:rgba(255,210,122,.09);border-radius:3px}
 .lf-big{position:absolute;inset:0;z-index:50;background:rgba(18,17,16,.96);display:grid;place-items:center;cursor:pointer;animation:lf-in var(--m-snap)}.lf-big u{position:absolute;inset:24px 40px 64px;background:50% 50%/contain no-repeat}.lf-big span{position:absolute;bottom:20px;left:0;right:0;text-align:center;font-size:14px;color:#A8A297}.lf-big.on span b{color:var(--ph);font-weight:500}.lf-big span b{font-weight:500;color:#EFECE6}@keyframes lf-in{from{opacity:0}}
 .lf-tray{position:absolute;z-index:20;left:0;right:0;bottom:0;height:${TRAY}px;box-sizing:border-box;padding:0 var(--pad);display:flex;align-items:center;gap:22px;background:#211F1C;border-top:1px solid rgba(255,210,122,.35);transform:translateY(130%);visibility:hidden;transition:transform var(--m-settle),visibility 0s .3s}.lf-tray.on{transform:none;visibility:visible;transition:transform var(--m-settle)}
@@ -114,15 +119,15 @@
     for (const r of L.R) { if (r.y + r.h < a) continue; if (r.y > b) break;
       if (r.t === 'f') { const c = r.k, e = node('f' + c.key, () => { const e = document.createElement('div'); e.className = 'lf-f'; e.innerHTML = CHEV + '<span class="n"></span><span class="t"></span><span class="c"></span><span class="got"></span><button class="lf-all" data-f="all" tabindex="-1"></button><span class="s"></span>'; e.dataset.dir = c.key; e.setAttribute('role', 'treeitem'); return e; });
         e.k = c; const F = real(c), n = F.filter(isOn).length, o = openIs(c), q = s => e.querySelector(s), t = (s, v) => { const x = q(s); if (x.textContent !== v) x.textContent = v; }; e.style.transform = `translateY(${r.y}px)`; e.style.paddingLeft = 12 + r.d * IND + 'px'; e.classList.toggle('open', o); e.setAttribute('aria-expanded', o); e.setAttribute('aria-level', r.d + 1); e.title = c.key === 'air:' ? '' : c.key;
-        t('.n', label(c)); t('.t', c.tag || ''); if (e.c !== c.n + '|' + c.v) { e.c = c.n + '|' + c.v; q('.c').innerHTML = (c.n ? many(c.n, 'photo') : '') + (c.v ? `<i style="${c.n ? '' : 'margin:0'}">${many(c.v, 'clip')}</i>` : ''); } t('.got', n ? num(n) + ' grabbed' : ''); t('.lf-all', n && n === F.length ? 'Let go' : 'Grab all');
+        t('.n', label(c)); t('.t', c.tag || ''); if (e.c !== c.n + '|' + c.v) { e.c = c.n + '|' + c.v; q('.c').innerHTML = (c.n ? many(c.n, 'photo') : '') + (c.v ? `<i style="${c.n ? '' : 'margin:0'}">${many(c.v, 'clip')}</i>` : ''); } t('.got', n ? num(n) + ' grabbed' : ''); if (T.far) { const a = c.n + c.v - F.length; t('.t', !a ? '' : a === c.n + c.v ? 'on this Mac' : num(a) + ' on this Mac'); } t('.lf-all', !F.length ? '' : n && n === F.length ? 'Let go' : 'Grab all');
         const s = q('.s'); if (!s.k) { s.k = 1; const m = Math.min(6, F.length); for (let i = 0; i < m; i++) { const u = document.createElement('u'); u.dataset.pic = k2(id, F[Math.round(i * (F.length - 1) / Math.max(1, m - 1))].rel); s.append(u); } } if (!o) s.querySelectorAll('u').forEach(u => { const p = have(u.dataset.pic); if (p) css(u, p); else W2.push(u.dataset.pic.split(SEP)); });
-      } else for (const c of r.F) { const e = node('t' + c.f.rel, () => { const e = document.createElement('div'); e.className = 'lf-t'; e.innerHTML = '<u></u>' + (c.f.vid ? PLAY : '') + '<em></em>'; e.firstChild.dataset.pic = k2(id, c.f.rel); e.setAttribute('role', 'option'); e.title = e.lastChild.textContent = base(c.f.rel); return e; });
+      } else for (const c of r.F) { const e = node('t' + c.f.rel, () => { const e = document.createElement('div'); e.className = 'lf-t'; e.innerHTML = '<u></u>' + (c.f.vid ? PLAY : '') + '<em></em>'; e.firstChild.dataset.pic = k2(id, c.f.rel); e.setAttribute('role', 'option'); e.title = e.lastChild.textContent = base(c.f.rel); if (c.f.have) { e.classList.add('have'); e.title += ' · on this Mac already'; } return e; });
         e.i = c.i; const s = e.style; s.transform = `translate(${c.x}px,${c.y}px)`; s.width = c.w + 'px'; s.height = c.h + 'px'; e.lastChild.style.display = r.cap ? '' : 'none'; const on = isOn(c.f); e.classList.toggle('on', on); e.setAttribute('aria-selected', on); e.classList.toggle('at', c.i === cur); const p = have(k2(id, c.f.rel)); if (p) css(e.firstChild, p); else W2.push([id, c.f.rel]); } }
     for (const [k, e] of ROW) if (!live.has(k)) { e.remove(); ROW.delete(k); }
     want = W2.concat(trayWants()); pump(); }
   const trayWants = () => { const O = []; if (el) el.querySelectorAll('.lf-th u').forEach(u => { const p = have(u.dataset.pic); if (p) css(u, p); else if (!u.classList.contains('out')) O.push(u.dataset.pic.split(SEP)); }); return O; };
-  function words() { if (!el) return; const P = [...got].filter(x => !x[1]).length, V = got.size - P, B = $('.lf-tray'), was = B.classList.contains('on'), bp = B.querySelector('.p'), bv = B.querySelector('.v'), H = $('.lf-th');
-    B.classList.toggle('on', got.size > 0); bp.classList.toggle('none', !P); bv.classList.toggle('none', !V); if (P) bp.textContent = 'Sort ' + many(P, 'photo'); if (V) bv.textContent = 'Open ' + many(V, 'clip');
+  function words() { if (!el) return; const P = [...got].filter(x => !x[1]).length, V = got.size - P, B = $('.lf-tray'), was = B.classList.contains('on'), bp = B.querySelector('button.p'), bv = B.querySelector('button.v'), H = $('.lf-th');
+    B.classList.toggle('on', got.size > 0); bp.classList.toggle('none', !P); bv.classList.toggle('none', !V); const far = [...got].filter(([k]) => (h.source(k.split(SEP)[0]) || {}).far), fp = far.some(x => !x[1]), fv = far.some(x => x[1]), C = h.copying && h.copying(); if (P) bp.textContent = fp ? 'Copy and sort ' + many(P, 'photo') : 'Sort ' + many(P, 'photo'); if (V) bv.textContent = fv ? 'Copy and open ' + many(V, 'clip') : 'Open ' + many(V, 'clip'); B.classList.toggle('busy', !!C); if (C) { const b = C.side === 'video' ? bv : bp; bp.classList.toggle('none', b !== bp); bv.classList.toggle('none', b !== bv); b.textContent = (C.of ? 'Copying ' + num(Math.min(C.of, C.done + 1)) + ' of ' + num(C.of) : 'Copying') + ' · Stop'; }
     bp.title = 'Open these in Sort' + ' · ⌘⏎'; bv.title = 'Open these in Video' + (P ? '' : ' · ⌘⏎');
     const show = [...got].slice(-60), ks = new Set(show.map(x => x[0])), kids = new Map([...H.children].map(u => [u.dataset.pic, u])); kids.forEach((u, k) => { if (!ks.has(k)) u.remove(); });
     const last = H.lastChild; show.forEach(([k, v]) => { if (!kids.has(k)) { const u = document.createElement('u'); u.dataset.pic = k; u.className = v ? 'v' : ''; H.append(u); } }); [...H.children].forEach(u => { const [i, r] = u.dataset.pic.split(SEP), c = h.source(i); u.classList.toggle('out', !!c && !c.there); u.title = base(r) + (c ? ' · ' + c.name : '') + ' · click lets go'; }); if (H.lastChild !== last) H.scrollLeft = 1e7;
@@ -133,12 +138,13 @@
   // ---------- open and shut
   function show(i, rect, rel) { if (!el || !i) return false; if (i === id) return hide(); const first = !id; id = i; at = rel || null; fresh = 1; T = LIST.get(i) || null; why = ''; cur = from = -1; closeBig(); clear(); el.classList.add('li-files'); $('.lf').classList.remove('none'); h.relayout(); $('.lf-s').scrollTop = 0; ready(); load(i);
     const b = $('.lf'), R = b.getBoundingClientRect(); if (first && rect && !calm()) b.animate([{ clipPath: `inset(0 ${Math.max(0, R.right - rect.right)}px ${Math.max(0, R.height - 60)}px ${Math.max(0, rect.left - R.left)}px round 16px)`, opacity: 0.2 }, { clipPath: 'inset(0 0 0 0 round 0px)', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1)' }); }
-  // Its files are here: all of them are grabbed when none was (owner 2026-12-30: "select by default the whole folder"), and the
+  // Its files are here: all of them are grabbed when none was (owner 2026-12-30: "select by default the whole folder"), of a phone
+  // or a library, which would be copied first, the last day that has anything new; and the
   // picture that was clicked stands in view, its folders open.
-  function ready() { if (T) { if (fresh && !mine()) got = change(real(T), true); fresh = 0; keep(); if (at) { const w = k => k.files.some(f => f.rel === at) || k.kids.some(c => w(c) && (opened.set(k2(id, c.key), true), true)); w(T); } } lay(); words(); lay(); if (T && at) { cur = from = L.flat.findIndex(c => c.f.rel === at); at = null; const c = L.flat[cur]; if (c) $('.lf-s').scrollTop = Math.max(0, c.y - 80); } draw(); }
+  function ready() { if (T) { if (fresh && !mine()) got = change(T.far ? real(T.kids.find(k => real(k).length) || T) : real(T), true); fresh = 0; keep(); if (at) { const w = k => k.files.some(f => f.rel === at) || k.kids.some(c => w(c) && (opened.set(k2(id, c.key), true), true)); w(T); } } lay(); words(); lay(); if (T && at) { cur = from = L.flat.findIndex(c => c.f.rel === at); at = null; const c = L.flat[cur]; if (c) $('.lf-s').scrollTop = Math.max(0, c.y - 80); } draw(); }
   function hide() { if (!id) return false; id = null; closeBig(); clear(); T = null; $('.lf').classList.add('none'); el.classList.remove('li-files'); words(); h.relayout(); return true; }
   function clear() { L = { R: [], flat: [], H: 0 }; ROW.forEach(e => e.remove()); ROW.clear(); }
-  function load(i) { const g = gen, a = ++asked; Promise.resolve(h.files(i)).catch(() => null).then(r => { if (g !== gen || a !== asked || i !== id) return; if (!r || r.why) { why = r && r.why ? 'Can’t be read. Add a folder inside it' : 'Can’t be read'; if (r && r.why === 'denied') why = 'macOS won’t let Lumina look in here'; words(); return; } T = tree(r.photos || [], r.clips || []); const known = LIST.get(i), old = known && new Set(every(known).map(f => f.rel)), whole = known && real(known).length && real(known).every(isOn); LIST.set(i, T); if (whole) got = change(real(T).filter(f => !old.has(f.rel)), true); clear(); ready(); }); }
+  function load(i) { const g = gen, a = ++asked; Promise.resolve(h.files(i)).catch(() => null).then(r => { if (g !== gen || a !== asked || i !== id) return; if (!r || r.why) { why = r && r.why ? 'Can’t be read. Add a folder inside it' : 'Can’t be read'; if (r && r.why === 'denied') why = 'macOS won’t let Lumina look in here'; words(); return; } T = tree(r.photos || [], r.clips || [], (h.source(i) || {}).far, r.have); const known = LIST.get(i), old = known && new Set(every(known).map(f => f.rel)), whole = known && real(known).length && real(known).every(isOn); LIST.set(i, T); if (whole) got = change(real(T).filter(f => !old.has(f.rel)), true); clear(); ready(); }); }
   function fold(c, to) { if (!c) return; const S = $('.lf-s'), y = (L.R.find(r => r.k === c) || {}).y, at = y == null ? 0 : y - S.scrollTop; opened.set(k2(id, c.key), to == null ? !openIs(c) : to); cur = from = -1; lay(); const r = L.R.find(r => r.k === c); if (r && r.y - at >= 0 && y != null) S.scrollTop = r.y - at; draw(true); }
   // The page's box for it: under the squares, over the tray
   function layout(b) { if (!el || !id) return; const s = $('.lf').style; s.left = b.x + 'px'; s.top = b.y + 'px'; s.width = b.w + 'px'; s.height = Math.max(120, b.h) + 'px'; const c = L.flat[cur] && L.flat[cur].f; lay(); cur = c ? L.flat.findIndex(x => x.f === c) : -1; draw(); }
@@ -159,7 +165,9 @@
   function up(e) { e.stopPropagation(); const d = drag; drag = null; if (!d) return; $('.lf-m').classList.add('none'); if (d.go) { const now = got; got = d.was; if (e.type === 'pointercancel') { words(); draw(); } else if (now !== d.was) set(now); d.done = 1; ate = performance.now(); return; } if (e.type === 'pointercancel') return; if (d.t) click(d.t.i, e.shiftKey); else { const f = document.elementFromPoint(e.clientX, e.clientY), r = f && f.closest('.lf-f'); if (r && r.k) fold(r.k); } ate = performance.now(); }
   let ate = 0;
   function tap(e) { e.stopPropagation(); const b = e.target.closest('[data-f]'), u = e.target.closest('.lf-th u'); if (u) { const m = new Map(got); m.delete(u.dataset.pic); set(m); return; } if (!b) return; b.blur(); const f = b.dataset.f; if (f === 'all') { const r = b.closest('.lf-f'); toggle(real(r ? r.k : T)); } else go(f); }
-  function go(side) { const only = {}; let n = 0, out = 0; got.forEach((v, k) => { if (!!v !== (side === 'video')) return; const [i, r] = k.split(SEP), c = h.source(i); if (!c || !c.there) { out++; return; } (only[i] = only[i] || []).push(r); n++; }); if (!n) { h.say('not connected · plug it back in'); return false; } if (out) h.say(many(out, 'file') + ' left in the tray · not connected'); h.open(only, side); return true; }
+  // Copied files stand in the tray as what they are now: files of the folder they went to
+  function swap(pairs) { const m = new Map(got); pairs.forEach(([i, r, j, s]) => { const k = k2(i, r), v = m.get(k); if (v == null) return; m.delete(k); m.set(k2(j, s), v); }); got = m; keep(); if (el) { words(); draw(); } }
+  function go(side) { if (h.copying && h.copying()) { h.stop(); return true; } const only = {}; let n = 0, out = 0; got.forEach((v, k) => { if (!!v !== (side === 'video')) return; const [i, r] = k.split(SEP), c = h.source(i); if (!c || !c.there) { out++; return; } (only[i] = only[i] || []).push(r); n++; }); if (!n) { h.say('not connected · plug it back in'); return false; } if (out) h.say(many(out, 'file') + ' left in the tray · not connected'); h.open(only, side); return true; }
   // a pinch: the pictures grow under the fingers; past the largest the one there opens, past the smallest the folders close
   let pz = null, pt = 0, over = 0;
   function pinchOn(e) { if (pz || drag || !T) return; const q = spot(e); let c = null, d = Infinity; for (const x of L.flat) { const k = Math.hypot(q.x - x.x - x.w / 2, q.y - x.y - x.h / 2); if (k < d) { d = k; c = x; } } pz = { s: size, z: 1, c: c && c.f, fx: c ? (q.y - c.y) / c.h : 0, sy: q.y - $('.lf-s').scrollTop }; }
@@ -172,7 +180,8 @@
 
   // ---------- keys. True: taken.
   function key(e, k, cmd, sh) { if (!el) return false; const stop = () => { if (e.preventDefault) e.preventDefault(); return true; };
-    if (cmd && k === 'Enter') { if (!got.size) return false; if (!e.repeat) go([...got.values()].some(v => !v) ? 'photos' : 'video'); return stop(); }
+    if (cmd && k === 'Enter') { if (!got.size) return false; if (!e.repeat && !(h.copying && h.copying())) go([...got.values()].some(v => !v) ? 'photos' : 'video'); return stop(); }
+    if (k === 'Escape' && !big && h.copying && h.copying()) { if (!e.repeat) h.stop(); return stop(); }   // esc stops a copy before it closes anything
     if (!id) return false;
     if (cmd) { if (String(k).toLowerCase() === 'a' && T) { const F = real(T); if (!F.every(isOn)) set(change(F, true)); return stop(); } return false; }
     if (e.altKey) return false;
@@ -190,8 +199,9 @@
     $('.lf-s').addEventListener('scroll', () => { sweep(); draw(); }, { passive: true }); }
   function unmount() { gen++; el = null; id = null; T = null; big = null; drag = null; clear(); }
   // The Mac's list changed: a source taken off lets go of its files, one that is out shuts, one that came back or grew is read again
-  function sources(list, moved) { if (!el) return; const ids = new Set(list.map(x => x.id)); if ([...got.keys()].some(k => !ids.has(k.split(SEP)[0]))) { got = new Map([...got].filter(([k]) => ids.has(k.split(SEP)[0]))); keep(); } if (id) { const c = list.find(x => x.id === id); if (!c || !c.there) hide(); else if (moved && moved.has(id)) load(id); } if (moved) moved.forEach(i => { if (i !== id) LIST.delete(i); }); words(); }
+  function sources(list, moved) { if (!el) return; const ids = new Set(list.map(x => x.id)); const on = k => { const i = k.split(SEP)[0]; return ids.has(i) || /:$/.test(i); };   // a phone that is not plugged in keeps its place
+    if ([...got.keys()].some(k => !on(k))) { got = new Map([...got].filter(([k]) => on(k))); keep(); } if (id) { const c = list.find(x => x.id === id); if (!c || !c.there) hide(); else if (moved && moved.has(id)) load(id); } if (moved) moved.forEach(i => { if (i !== id) LIST.delete(i); }); words(); }
   Object.defineProperty(root.LuminaFiles, 'open', { get: () => id });
-  Object.assign(root.LuminaFiles, { mount, unmount, show, hide, layout, key, sources, words, foot: () => el && got.size ? TRAY - 20 : 0,
+  Object.assign(root.LuminaFiles, { mount, unmount, show, hide, layout, key, sources, words, swap, foot: () => el && got.size ? TRAY - 20 : 0,
     state: () => ({ id, size, cur, big: big ? big.i : null, got: [...got].map(([k, v]) => { const [i, rel] = k.split(SEP); return { id: i, rel, vid: !!v }; }), rows: L.R.filter(r => r.t === 'f').map(r => ({ key: r.k.key, name: label(r.k), tag: r.k.tag || '', n: r.k.n, v: r.k.v, d: r.d, open: openIs(r.k) })), files: L.flat.map(c => c.f.rel), drawn: ROW.size, H: L.H }) });
 })(typeof window !== 'undefined' ? window : globalThis);
