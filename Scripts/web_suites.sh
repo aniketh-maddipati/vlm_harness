@@ -8,7 +8,9 @@
 #   bash Scripts/web_suites.sh --fixtures      add every design fixture (lumina-cull/*.test.mjs) to the pick (land.sh's fast gate)
 #   bash Scripts/web_suites.sh --narrow        (land.sh's gate) a Skim page change selects every skim unit + fixture, the
 #                                              smoke page suite, and only the skim page suites whose file names a
-#                                              data-lumina hook or camelCase name the diff's lines touch; a pick with
+#                                              data-lumina hook or camelCase name the diff's lines touch; a Stills page
+#                                              change (Sets v12, Edit v23) the core checks (STILLS_CORE) and the page
+#                                              suites that name what changed (Scripts/changed_names.py); a pick with
 #                                              no page suite runs without the Mac's suite lock (a few seconds of node).
 #                                              verify.py's --all after the landing still runs every suite.
 #   options: -j N (headless suites at once, default 4) · --base REF (default hot/dev, else origin/main)
@@ -91,6 +93,7 @@ if [[ $LIST == 1 ]]; then for s in "${SUITES[@]}"; do echo "$s"; done; exit 0; f
 STILLS_RE='^(ask-[a-z-]+|canvas-ops|sort-unfurl|sort-keep-dock|sort-edit-loop|sort-pro|series-eyes|signals-release|faces-pick|group-stable|edit-[a-z]+|grid-zoom|ingest-[a-z]+|inputs|parity|phone-airdrop|phone-tether|plumbing-harness|selftest|sources|stills-[a-z]+|tethers|time-rail)$'
 SKIM_RE='^skim-'
 SKIM_SMOKE="skim-playback-browser"   # --narrow keeps it on every Skim page change: the page opens, reads clips, plays
+STILLS_CORE="selftest stills-preview plumbing-harness"   # --narrow keeps these on every Stills page change: it draws and works, reads and saves
 ASK_RE='^(ask-[a-z-]+|canvas-ops|skim-ask.*|lumina-ask.*\.test)$'
 CANVAS_RE='^(canvas-elements|sort-unfurl|sort-keep-dock|sort-edit-loop|bands|series-eyes|signals-release|faces-pick|group-stable|canvas-ops|canvas-jobs|compound-view|canvas-dnd|ask-canvas|ask-views|ask-line|ask-live|ask-bar|ask-plan|grid-zoom|grid-justify|stills-reversible|stills-preview|time-rail|inputs|selftest|stack-spring|chrome-hide|removed-dock|burst-compare)$'
 EDIT_RE='^(edit-[a-z]+|sort-edit-loop|ask-edit|selftest|plumbing-harness|stills-preview|parity|skim-grade-browser|skim-grade-sort)$'   # skim-grade-browser / -sort: Skim's grade slider is Edit v23's markup, byte for byte, in the Viewer and in Sort
@@ -101,6 +104,7 @@ touches() {
     */lumina-canvas.js)                 names_where "$CANVAS_RE" ;;
     */lumina-motion.js)                 names_where "$CANVAS_RE"; echo skim-grade-browser; echo skim-grade-sort; echo skim-interrupt; echo skim-reduced-motion ;;   # Skim loads it too (docs/motion/MOTION.md)
     */lumina-ask.js)                    names_where "$ASK_RE" ;;
+    */lumina-import.js|*/lumina-files.js) names_where '^(import-[a-z]+|sort-pinch|nav-home)$' ;;
     */"Lumina Sets v12.dc.html")        names_where "$STILLS_RE" ;;
     */"Lumina Edit v23.dc.html")        names_where "$EDIT_RE"; echo slider-cal.test ;;
     */lumina-core-v4.js|*/lumina-v4-data.js|*/lumina-measure.js) names_where "$STILLS_RE"; echo lumina-core-v4.test ;;
@@ -155,6 +159,29 @@ else
       for n in $SKIM_SMOKE; do [[ " ${keep[*]-} " == *" $n "* ]] || keep+=("$n"); done
       (( ${#left[@]} )) && echo "web_suites: --narrow: ${#left[@]} skim page suites name nothing the diff touches, left to verify.py: ${left[*]}"
       SEL=(${keep[@]+"${keep[@]}"})
+    fi
+  fi
+  # --narrow: a Stills page change (its two HTML pages) gates on the core checks and the page suites that name what it
+  # changed, any page suite outside skim-*, mapped above or not. What the change's other files select stays. No name
+  # that tells the suites apart, or the helper failing: the map's whole pick, as before.
+  if [[ $NARROW == 1 && ${#SEL[@]} -gt 0 ]]; then
+    stillf=() restf=()
+    for f in "${FILES[@]}"; do case "$f" in */"Lumina Sets v12.dc.html"|*/"Lumina Edit v23.dc.html") stillf+=("$f") ;; *) restf+=("$f") ;; esac; done
+    if (( ${#stillf[@]} )); then
+      cand=(); for s in "${SUITES[@]}"; do [[ ${s#* } == page && ! ${s% *} =~ ^skim- ]] && cand+=("${s% *}"); done
+      why="$(mktemp -t changed-names)"
+      if hits="$(python3 Scripts/changed_names.py "${BASE:-hot/dev}" "${stillf[@]}" -- "${cand[@]}" 2>"$why")"; then
+        keep=() left=0
+        while IFS= read -r n; do [[ -n $n ]] && keep+=("$n"); done < <(
+          { for f in ${restf[@]+"${restf[@]}"}; do touches "$f"; done; printf '%s\n' $STILLS_CORE $hits
+            for n in "${SEL[@]}"; do [[ $n =~ ^skim- || $(kind_of "$n") != page ]] && echo "$n"; done; } | sort -u)
+        for n in "${SEL[@]}"; do [[ " ${keep[*]} " == *" $n "* ]] || left=$((left + 1)); done
+        echo "web_suites: --narrow: Stills core ($STILLS_CORE) + named by the change: $(tr '\n' ' ' <"$why")· $left left to verify.py"
+        SEL=("${keep[@]}")
+      else
+        echo "web_suites: --narrow: the Stills change names nothing that tells the suites apart: the whole pick"
+      fi
+      rm -f "$why"
     fi
   fi
   [[ $FIX == 1 ]] && while IFS= read -r n; do [[ " ${SEL[*]-} " == *" $n "* ]] || SEL+=("$n"); done < <(for s in "${SUITES[@]}"; do [[ ${s#* } == fixture ]] && echo "${s% *}"; done)

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { LOGIC } from './lib.mjs';
-import { A, L, PICS, bridge, browser, fails, fresh, go, ok, page, pics, still, shot, wait, where } from './import-lib.mjs';
+import { A, L, PICS, bridge, browser, fails, fresh, go, ok, page, pics, still, shot, wait, where, openPic } from './import-lib.mjs';
 
 // the stand-in writes sidecars for real, so every place to save to is a folder made here
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'one-export-')), EXP = path.join(OUT, 'Exports'), ALB = path.join(OUT, 'Album'); fs.mkdirSync(EXP); fs.mkdirSync(ALB);
@@ -27,7 +27,7 @@ const fills = B => B.every(b => Math.abs(b.l - b.b[0]) < 1.5 && Math.abs(b.t - b
 
 // ---------- a shoot open, nothing from Video
 bridge.shelfL = []; bridge.on('Long'); await fresh(); await go(1); await pics(); await still();
-{ const t = await where('photos', 3); await page.mouse.click(t.x, t.y); await page.waitForFunction(() => __l().state.large, null, { timeout: 15000 }); await wait(500); await page.keyboard.press('Escape'); await wait(500); }
+{ const t = await where('photos', 3); await openPic(t.x, t.y); await page.waitForFunction(() => __l().state.large, null, { timeout: 15000 }); await wait(500); await page.keyboard.press('Escape'); await wait(500); }
 for (let i = 0; i < 9; i++) { await page.keyboard.press('k'); await wait(90); }
 const kept = await L(() => __l().kept().length);
 await page.keyboard.press('Meta+4'); await there(); let s = await X();

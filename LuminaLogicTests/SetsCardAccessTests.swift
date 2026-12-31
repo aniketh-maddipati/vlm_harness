@@ -263,4 +263,33 @@ final class SetsCardAccessTests: XCTestCase {
         XCTAssertEqual(SetsCardWatcher.access(volume.appendingPathComponent("DCIM")), .readable)
         XCTAssertEqual(SetsCardWatcher.access(volume.appendingPathComponent("NOPE")), .missing)
     }
+
+    /// "Any SD card" let in once: a card never seen before is known the moment it goes in, with no panel, and a disk that is
+    /// no card is left alone. Where macOS still refuses, the card stays one to click.
+    func testAnyCardLetInOnceNeedsNoClickAfter() async throws {
+        let chooser = Chooser(); chooser.source = volume
+        let grants = SetsCardGrants(supportDir: support)
+        try grants.save(SetsBridge.anyCard, bookmark: Data(root.path.utf8), path: root.path)
+        var b = bridge(chooser, sandboxed: false)
+        // Refused until the hold on the folder of disks is on, as in the sandbox.
+        b.cards.access = { [unowned self] u in active[root.path] == nil ? .refused : SetsCardWatcher.access(u) }
+        b.cards.mounted(volume)
+        XCTAssertEqual(b.cards.current?.known, true)
+        XCTAssertEqual(b.cards.current?.grant, "any")
+        XCTAssertEqual(b.cards.current?.arwCount, 3)
+        XCTAssertTrue(chooser.asked.isEmpty)
+        b.cards.unmounted(volume)
+        XCTAssertNil(active[root.path], "let go with the card")
+
+        let drive = root.appendingPathComponent("SSD", isDirectory: true)
+        try fm.createDirectory(at: drive, withIntermediateDirectories: true)
+        b.cards.mounted(drive)
+        XCTAssertNil(b.cards.current, "a disk with no DCIM is no card")
+        XCTAssertNil(active[root.path])
+
+        b = bridge(chooser)
+        b.cards.mounted(volume)
+        XCTAssertEqual(b.cards.current?.known, false, "macOS still refuses: one to click")
+        XCTAssertNil(active[root.path])
+    }
 }

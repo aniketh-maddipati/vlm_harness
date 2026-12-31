@@ -9,12 +9,12 @@ Sony ARW shooters.
 the ui"). Lumina's UI is the page in `design/handoff/lumina-cull/` (`Lumina Sets v12.dc.html`, with
 `Lumina Edit v23.dc.html` mounted inside it, + `support.js` + `lumina-core-v4.js` + `lumina-v4-data.js` +
 `lumina-measure.js` + `lumina-motion.js` (the canvas's springs: `window.LuminaMotion`) + `lumina-canvas.js` (the canvas ops: `window.luminaCanvas`, the op table, drag and drop) +
-`lumina-import.js` and `lumina-export.js` (the one Import and the one Export) + `lumina-selftest.js`; the names live in `Scripts/page_files.sh`). The app ships
+`lumina-import.js` and `lumina-export.js` (the one Import and the one Export) + `lumina-files.js` (the files inside one of Import's sources, and its tray) + `lumina-selftest.js`; the names live in `Scripts/page_files.sh`). The app ships
 those files **byte for byte** inside a native window.
 
 - Something visible is wrong or missing (layout, copy, keys, empty states)? Fix it in the page.
   Stills: edit `design/handoff/lumina-cull/`, then copy the changed files to `Lumina/Sets/Web/`
-  (`bash Scripts/sets_sync_ui.sh`, or `cp`); `python3 Scripts/page_bytes.py` must print every copy identical (21 / 21).
+  (`bash Scripts/sets_sync_ui.sh`, or `cp`); `python3 Scripts/page_bytes.py` must print every copy identical (22 / 22).
   Skim: edit `design/handoff/lumina-skim/` (`dev-skim.sh --watch` copies it in). Then the checks below
   (the node fixtures, `node Tests/web/plumbing-harness.mjs`). The project agent `page-ui-editor`
   (`.claude/agents/`) does this.
@@ -106,6 +106,9 @@ node Tests/web/import-pinch.mjs              # a pinch on Import: the picture un
 node Tests/web/sort-pinch.mjs                # a pinch in Photos' Sort: under the fingers, no jumps, held at rest, past the smallest Import is named and letting go goes there; Video's half: skim-pinch-browser.mjs
 node Tests/web/one-import.mjs                # one Import for photos and video: photos open, clips go to Video, both = two doors with nothing read, the other side waits; Video's ⌘1 / ⌘O come here
 node Tests/web/import-page.mjs                # the Import page (lumina-import.js, window.lumina.shelf → ImportShelf): squares and their lines, two parts by count, pick, keys, undo, a card out and in, AirDrops flying out of the phone with undo, the cable, a picture opening itself in Sort with no blank frame; nothing read early (set-up shared in import-lib.mjs)
+node Tests/web/import-files.mjs               # what is inside a source (lumina-files.js): a click shows it, all grabbed; drag, ⇧, folders, keys, pinch; the tray opens exactly what is in it, from several sources; 4,000 files; folder names: lumina-files.test.mjs
+node Tests/web/import-standing.mjs            # standing sources: Any SD card beside Folder on the dotted tile (one permission), a drive that is no card, "+3" for what came since a source was shown, live (the Mac's half: ImportShelfTests, SetsCardAccessTests)
+node Tests/web/import-phone.mjs               # the iPhone on its cable and Mac Photos on Import (Debug, `phoneBrowse` / `macPhotos`): one permission each, by day, what is on this Mac dim, copied from the tray then opened, esc stops, locked, unplugged
 node Tests/web/import-edges.mjs               # the same page going wrong: slow cards, unreadable photos, a card pulled, AirDropped names that match a folder's, double clicks, leaving half way
 node Tests/web/skim-at-clip-browser.mjs       # a clip clicked on Import comes up in Video's Viewer and stays up while the rest is read
 node Tests/web/import-skew.mjs                # the same page with 27 lopsided imports at five window sizes: margins, equal squares whose words fit, filled collages, no slivers or overlaps
@@ -219,7 +222,7 @@ file and cameras over a collage filled edge to edge. Two lines join them, one fo
 one for Video, however many squares there are: every square drops into them, and pointing at one lights its own way (the phone's stays lit). A pinch sizes the pictures
 under the fingers, and past the largest opens the one they are on. In both Sorts a pinch moves the grid with the fingers (`gzPinch`, Video's `cvPinch`); past the smallest, Import is
 named over the dimmed grid and letting go there goes to it. A picture opens itself: Sort comes up on that photo with the picture held until it is drawn (`luminaSkimAt` for a clip in Video's Viewer); a
-title opens every folder on that side; a click on a square picks it, ⏎ or a double click opens it and asks which side when it has both. A square says where its folder is
+title opens every folder on that side; a click on a square or a picture shows what is inside, in place, with all of it grabbed (owner 2026-12-30), and opens nothing: the tray along the bottom does (⌘⏎), with files of as many sources as were grabbed from. Camera folders are named by their layout (`describe` in lumina-files.js), proxies are never grabbed by themselves; a part of a folder keeps the folder's own session. Sources stand (2026-12-30): "+12" on a square is what came since its contents were last shown (`ImportKnown`), a source is watched while Lumina is open (`ImportWatch`, FSEvents), and "Any SD card" on the dotted tile lets every card in with one pick of `/Volumes` (`SetsBridge.grantCards`). The iPhone on its cable and Photos on this Mac (`shelf.far` in plumbing.js; no such ops: nothing shows) are asked for on the dotted tile and get a square each, not counted into Photos and Video below: files by day, the last day with anything new grabbed, what is on this Mac dim, and the tray copies (verified, into `iPhone <day>/`) before it opens. ⌘-click picks squares, ⏎ then opens them and asks which side when there are both. A square says where its folder is
 (SD card, drive, phone, this Mac, server: `ImportFacts.storage`) and the days it was shot on (`ImportFacts.survey`: at most 160 heads, closing in where the
 day changes). In Lumina Dev the phone's square is also its cable (Tether iPhone): a new shot is copied into the open shoot, or with none open into
 `iPhone 2026-12-14/iPhone/` in the folder chosen for them, which becomes a square of its own (`PhoneTether.destination`; until one is chosen the shots wait on the phone).

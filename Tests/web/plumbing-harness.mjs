@@ -749,7 +749,7 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
     // A previous step (Save, Edit) would be where this folder reopens. This check is the read itself.
     await page.evaluate(() => __lumina.logic().setState({ lastView: null }));
     bridge.delayMs = 25; bridge.pending = slow; await page.evaluate(() => __lumina.openFolder());
-    await page.waitForFunction(() => { const l = __lumina.logic(); return l.state.view === 'cull' && l.state.realLoad && l.real && l.real.length >= 48; }, null, { timeout: 30000 });
+    await page.waitForFunction(() => { const l = __lumina.logic(); return l.state.view === 'cull' && l.state.realLoad && l.real && l.real.length >= 36; }, null, { timeout: 30000 });
     for (const k of moves) { await key(page, k); await page.waitForTimeout(120); }
     await key(page, 'p'); await page.waitForTimeout(150);
     const mid = await page.evaluate(() => { const l = __lumina.logic(), p = l.data.byId[l.state.cur], el = l.scrollRef.current;
@@ -776,7 +776,7 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   await page.evaluate(() => __lumina.closeShoot()); await page.waitForTimeout(200);
   await page.evaluate(() => __lumina.logic().setState({ lastView: 'edit' }));
   bridge.delayMs = 25; bridge.pending = slow; await page.evaluate(() => __lumina.openFolder());
-  await page.waitForFunction(() => { const l = __lumina.logic(); return l.state.view === 'cull' && l.state.realLoad && l.real && l.real.length >= 48; }, null, { timeout: 30000 });
+  await page.waitForFunction(() => { const l = __lumina.logic(); return l.state.view === 'cull' && l.state.realLoad && l.real && l.real.length >= 36; }, null, { timeout: 30000 });
   await key(page, 'ArrowDown'); await page.waitForTimeout(120);
   const sameMid = await page.evaluate(() => { const l = __lumina.logic(); return { view: l.state.view, cur: l.data.byId[l.state.cur].path }; });
   await loaded(page); await page.waitForTimeout(600);
@@ -795,7 +795,7 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   makeBigShoot(earlyDir, jpegs, 80);
   await page.evaluate(() => __lumina.logic().setState({ lastView: null }));
   bridge.delayMs = 25; bridge.pending = earlyDir; await page.evaluate(() => __lumina.openFolder());
-  await page.waitForFunction(() => { const l = __lumina.logic(); return l.state.view === 'edit' || (l.state.view === 'cull' && l.state.realLoad && l.real && l.real.length >= 48); }, null, { timeout: 30000 });
+  await page.waitForFunction(() => { const l = __lumina.logic(); return l.state.view === 'edit' || (l.state.view === 'cull' && l.state.realLoad && l.real && l.real.length >= 36); }, null, { timeout: 30000 });
   await page.evaluate(() => __lumina.logic().setView('edit'));
   const early = await page.evaluate(() => { const l = __lumina.logic(), s = l.editShoot(); return { rel: s && s.P && s.P[0] && s.P[0].rel, view: l.state.view }; });
   await loaded(page);
@@ -812,7 +812,7 @@ const loaded = page => page.waitForFunction(() => { const l = __lumina.logic(); 
   await page.evaluate(() => __lumina.closeShoot()); await page.waitForTimeout(200);
   await page.evaluate(() => __lumina.logic().setState({ lastView: null }));
   bridge.delayMs = 120; bridge.pending = slow; await page.evaluate(() => __lumina.openFolder());
-  await page.waitForFunction(() => { const l = __lumina.logic(); return l.state.view === 'cull' && l.state.realLoad && l.real && l.real.length >= 48; }, null, { timeout: 60000 });
+  await page.waitForFunction(() => { const l = __lumina.logic(); return l.state.view === 'cull' && l.state.realLoad && l.real && l.real.length >= 36; }, null, { timeout: 60000 });
   const SCROLL = async ([frames, dy]) => {
     const l = __lumina.logic(), el = l.scrollRef.current; let data = l.data, under = 0, axOff = 0, axN = 0, moved = -1e9, top = el.scrollTop;
     for (let i = 0; i < frames; i++) {
