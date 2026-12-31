@@ -1,0 +1,367 @@
+#if DEBUG
+import AVFoundation
+import Foundation
+import ImageCaptureCore
+import ImageIO
+
+/// The page's `phoneBrowse` and `macPhotos` (Debug builds): what is on the iPhone and in the Photos library, each shot
+/// marked with where else it lives (`OverlapRule`), and verified copies of the ones chosen. Nothing on the phone or in
+/// Photos is ever changed, and nothing is copied until the page asks for named files.
+final class PhoneBrowseHost {
+    /// What the bridge knows and this does not.
+    struct Places {
+        var destination: (Date?) -> PhoneTether.Destination = { _ in .wait("") }
+        var choose: () async -> Void = {}
+        /// The folder is on Import from now on; its id there.
+        var shelve: (URL) -> String? = { _ in nil }
+        /// Import's folders on this Mac, cards left out.
+        var folders: () -> [(id: String, url: URL)] = { [] }
+        var tethering: () -> Bool = { false }
+        /// The page is told: `phone` or `photos` changed.
+        var say: (String, [String: Any]) -> Void = { _, _ in }
+    }
+    let phone: PhoneDevice, photos: MacPhotosSource
+    private let gate: PhoneBrowse.Gate, staging: URL
+    var places = Places()
+
+    init(supportDir: URL, phone: PhoneDevice = PhoneBrowseDevice(), photos: MacPhotosSource = MacPhotosLibrary()) {
+        let pick = supportDir.appendingPathComponent("pick", isDirectory: true)
+        self.phone = phone
+        self.photos = photos
+        gate = .init(file: pick.appendingPathComponent("phone.json"))
+        staging = pick.appendingPathComponent("phone-staging", isDirectory: true)
+        phone.onChange = { [weak self] in self?.phoneChanged() }
+    }
+
+    // MARK: The phone
+
+    private var items: [PhoneBrowse.Item] = [], other = 0
+    private var looking = false
+
+    func phoneOp(_ body: [String: Any]) async -> Any {
+        switch body["act"] as? String {
+        case nil, "state":
+            if places.tethering() { return phoneState() }
+            if !looking { looking = true; phone.look() }
+            autoOpen()
+        case "allow":
+            if let id = phone.id { gate.letIn(id, name: phone.name ?? "iPhone"); phone.open() }
+        case "forget":
+            if let id = phone.id { gate.forget(id) }
+            stop()
+        case "off": stop()
+        case "choose": await places.choose()
+        case "match": rematch()
+        case "list": return page(body, phoneRows())
+        case "thumb":
+            guard let id = body["id"] as? String, items.contains(where: { $0.file.key == id }) else { return NSNull() }
+            return await thumb("phone|" + id, body) { px in await self.phone.thumb(id, px: px) }
+        case "copy":
+            let want = ids(body), some = items.filter { want.contains($0.file.key) }
+            return await copy("phone", some.map { i in
+                Job(id: i.file.key, name: i.file.name, bytes: i.file.bytes, at: i.file.at) { [phone] to in
+                    let got = await phone.download(i.file.key, into: to.deletingLastPathComponent(), as: to.lastPathComponent)
+                    guard let file = got.0 else { return .no(got.1 ?? "the download failed") }
+                    let bytes = i.file.bytes
+                    guard await Task.detached(operation: { PhoneBrowse.whole(file, bytes: bytes) }).value else { return .no("the download is not whole") }
+                    // The phone's own fingerprint of the bytes, when it gives one, against the file that came.
+                    if let there = await phone.fingerprint(i.file.key), let here = await Self.fingerprint(file), there != here { return .no("the copy does not match the phone") }
+                    return .ok(file)
+                }
+            })
+        case "cancel": cancelled.insert("phone"); phone.cancel()
+        default: return NSNull()
+        }
+        return phoneState()
+    }
+
+    /// Tether iPhone and this never hold the phone at once: it wants the phone's JPEGs, this its originals.
+    func stop() { looking = false; cancelled.insert("phone"); phone.stop(); items = []; other = 0; rematch() }
+
+    private func autoOpen() { if phone.link == .seen, let id = phone.id, gate.has(id) { phone.open() } }
+
+    private func phoneChanged() {
+        autoOpen()
+        let next = phone.link == .ready ? PhoneBrowse.items(phone.files) : (items: [], other: 0)
+        if next.items != items { items = next.items; other = next.other; rematch() }
+        places.say("phone", phoneState())
+    }
+
+    func phoneState() -> [String: Any] {
+        var counts: [String: Int] = [:]
+        for i in items { counts[marks["phone|" + i.file.key]?.state ?? "new", default: 0] += 1 }
+        let on = looking && !places.tethering()
+        return ["link": on ? phone.link.rawValue : "none", "name": phone.name ?? NSNull(), "allowed": phone.id.map(gate.has) ?? false, "n": items.count,
+                "photos": items.filter { !$0.clip }.count, "clips": items.filter(\.clip).count, "other": other, "counts": counts, "matching": matching, "icloud": phone.icloud,
+                "tether": places.tethering(), "why": (places.tethering() ? "Tether iPhone is on." : phone.why) ?? NSNull(), "copying": copying["phone"] ?? NSNull()]
+    }
+
+    // MARK: Photos
+
+    private var library: [MacPhotos.Item] = [], libraryRead = false, libraryReading = false
+    /// Assets whose original turned out to be only in iCloud (found when one is copied; Photos does not say before).
+    private var cloud: Set<String> = []
+
+    func photosOp(_ body: [String: Any]) async -> Any {
+        switch body["act"] as? String {
+        case nil, "state": readLibrary()
+        case "allow":
+            if photos.access == "ask" { await photos.ask() }
+            readLibrary()
+        case "again": libraryRead = false; readLibrary()
+        case "list": return page(body, photosRows())
+        case "thumb":
+            guard let id = body["id"] as? String, library.contains(where: { $0.id == id }) else { return NSNull() }
+            return await thumb("photos|" + id, body) { px in await self.photos.thumb(id, px: px) }
+        case "copy":
+            let want = ids(body), some = library.filter { want.contains($0.id) }
+            return await copy("photos", some.map { i in
+                Job(id: i.id, name: i.name, bytes: i.bytes, at: i.at) { to in
+                    switch await self.photos.copy(i.id, to: to) {
+                    case .ok: return .ok(to)
+                    case .cloud: self.cloud.insert(i.id); return .no("only in iCloud")
+                    case .failed(let why): return .no(why)
+                    }
+                }
+            })
+        case "cancel": cancelled.insert("photos")
+        default: return NSNull()
+        }
+        return photosState()
+    }
+
+    private func readLibrary() {
+        guard photos.access == "yes", !libraryRead, !libraryReading else { return }
+        libraryReading = true
+        Task {
+            library = await photos.list()
+            libraryRead = true; libraryReading = false
+            rematch()
+            places.say("photos", photosState())
+        }
+    }
+
+    func photosState() -> [String: Any] {
+        ["access": photos.access, "reading": libraryReading, "n": library.count, "photos": library.filter { !$0.clip }.count, "clips": library.filter(\.clip).count,
+         "matching": matching, "copying": copying["photos"] ?? NSNull()]
+    }
+
+    // MARK: Lists
+
+    private struct Row { var id: String; var state: String; var clip: Bool; var json: () -> [String: Any] }       // made only for the page asked for
+
+    private func phoneRows() -> [Row] {
+        items.map { i in
+            let m = marks["phone|" + i.file.key]
+            return row(i.file.key, i.file.name, i.file.bytes, i.file.at, i.file.w, i.file.h, i.file.sec, clip: i.clip, live: i.live, mark: m, more: ["edited": i.edited])
+        }
+    }
+    private func photosRows() -> [Row] {
+        library.map { i in
+            row(i.id, i.name, i.bytes, i.at, i.w, i.h, i.sec, clip: i.clip, live: i.live, mark: marks["photos|" + i.id], more: ["cloud": cloud.contains(i.id)])
+        }
+    }
+    private func row(_ id: String, _ name: String, _ bytes: Int64, _ at: Date?, _ w: Int, _ h: Int, _ sec: Double, clip: Bool, live: Bool, mark: Mark?, more: [String: Any]) -> Row {
+        let state = mark?.state ?? "new"
+        return Row(id: id, state: state, clip: clip, json: { ["id": id, "name": name, "kind": clip ? "clip" : "photo", "bytes": bytes, "at": at.map { Int($0.timeIntervalSince1970 * 1000) } as Any? ?? NSNull(),
+                                                            "w": w, "h": h, "sec": sec, "live": live, "state": state, "on": mark?.on ?? []].merging(more) { $1 } })
+    }
+
+    /// `from`, `n` (at most 500), `kind` photo / clip, `only`: "new" is everything whose best original is not on this Mac
+    /// yet (new, better, maybe), or one state by name; without it, all.
+    private func page(_ body: [String: Any], _ rows: [Row]) -> [String: Any] {
+        let only = body["only"] as? String, kind = body["kind"] as? String
+        let some = rows.filter { (only == nil || only == "all" || (only == "new" ? $0.state != "here" : $0.state == only)) && (kind == nil || $0.clip == (kind == "clip")) }
+        let from = SetsNumber.int(body["from"], in: 0 ... 1_000_000) ?? 0, n = SetsNumber.int(body["n"], in: 1 ... 500, clamp: true) ?? 200
+        return ["total": some.count, "all": rows.count, "from": from, "items": some.dropFirst(from).prefix(n).map { $0.json() }]
+    }
+
+    private func ids(_ body: [String: Any]) -> Set<String> { Set((body["ids"] as? [String] ?? []).prefix(5000)) }
+
+    private let thumbs: NSCache<NSString, NSString> = { let c = NSCache<NSString, NSString>(); c.totalCostLimit = 48 << 20; return c }()
+    private func thumb(_ key: String, _ body: [String: Any], _ make: (Int) async -> Data?) async -> Any {
+        let px = SetsNumber.int(body["px"], in: 64 ... 1024, clamp: true) ?? 360, k = "\(key)|\(px)" as NSString
+        if let hit = thumbs.object(forKey: k) { return hit as String }
+        guard let d = await make(px) else { return NSNull() }
+        let u = "data:image/jpeg;base64," + d.base64EncodedString()
+        thumbs.setObject(u as NSString, forKey: k, cost: u.utf8.count)
+        return u
+    }
+
+    // MARK: Copies
+
+    private enum Got { case ok(URL), no(String) }
+    private struct Job { var id: String; var name: String; var bytes: Int64; var at: Date?; var fetch: (URL) async -> Got }
+    private var copying: [String: [String: Any]] = [:]
+    private var cancelled: Set<String> = []
+
+    /// One file at a time: into the app's own staging folder, checked against its source there, then a verified copy
+    /// (`SetsFileOps.copyVerified`: never over another file, SHA-256 read back) into the dated folder tethered shots go to.
+    /// The same shot copied from the phone and from Photos is the same bytes, so it lands once.
+    private func copy(_ who: String, _ jobs: [Job]) async -> [String: Any] {
+        func say() { places.say(who, who == "phone" ? phoneState() : photosState()) }
+        guard copying[who] == nil else { return ["copied": [] as [Any], "failed": [] as [Any], "why": "A copy is already running."] }
+        if case .wait(let why) = places.destination(jobs.first?.at) { return ["copied": [] as [Any], "failed": [] as [Any], "needs": true, "why": why] }
+        copying[who] = ["done": 0, "of": jobs.count]
+        cancelled.remove(who)
+        say()
+        var copied: [[String: Any]] = [], failed: [[String: Any]] = []
+        let own = staging.appendingPathComponent(who, isDirectory: true)
+        try? FileManager.default.removeItem(at: own)
+        try? FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+        for (n, j) in jobs.enumerated() {
+            if cancelled.contains(who) { break }
+            func no(_ why: String) { failed.append(["id": j.id, "name": j.name, "why": why]) }
+            guard PhoneBrowse.isName(j.name) || OverlapRule.ext(j.name) == "arw" else { no("not a photo or a clip Lumina opens"); continue }
+            guard case .folder(let dest) = places.destination(j.at) else { no("the folder is gone"); continue }
+            if Self.full(own, needs: j.bytes) || Self.full(dest, needs: j.bytes) { no("disk full"); continue }
+            let tmp = own.appendingPathComponent(UUID().uuidString + "." + OverlapRule.ext(j.name)), target = dest.appendingPathComponent(j.name)
+            switch await j.fetch(tmp) {
+            case .no(let why): no(cancelled.contains(who) ? "stopped" : why)
+            case .ok(let staged):
+                let r: Result<(URL, Bool), Error> = await Task.detached(priority: .userInitiated) {
+                    do {
+                        switch try SetsFileOps.copyVerified(staged, to: target) {
+                        case .copied(let u), .renamed(let u): return .success((u, false))
+                        case .alreadyThere(let u): return .success((u, true))
+                        }
+                    } catch { return .failure(error) }
+                }.value
+                switch r {
+                case .success(let (u, had)):
+                    let folder = dest.deletingLastPathComponent()
+                    copied.append(["id": j.id, "name": u.lastPathComponent, "rel": dest.lastPathComponent + "/" + u.lastPathComponent, "folder": places.shelve(folder) ?? NSNull(), "had": had])
+                case .failure(let e): no(SetsFileOps.reason(e))
+                }
+            }
+            try? FileManager.default.removeItem(at: tmp)
+            copying[who] = ["done": n + 1, "of": jobs.count, "failed": failed.count]
+            say()
+        }
+        try? FileManager.default.removeItem(at: own)
+        let stopped = cancelled.remove(who) != nil
+        copying[who] = nil
+        LuminaLog.app.notice("\(who, privacy: .public): \(copied.count, privacy: .public) copied, \(failed.count, privacy: .public) failed")
+        if !copied.isEmpty { rematch() }
+        say()
+        return ["copied": copied, "failed": failed, "stopped": stopped]
+    }
+
+    /// Whether the disk `dir` is on (or will be made on) has no room for a file and a little more.
+    private static func full(_ dir: URL, needs: Int64) -> Bool {
+        var at = dir
+        while !FileManager.default.fileExists(atPath: at.path), at.path != "/" { at.deleteLastPathComponent() }
+        guard let free = (try? at.resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity else { return false }
+        return Int64(free) < needs + (200 << 20)
+    }
+
+    // MARK: Where else each shot lives
+
+    private struct Mark { var state: String; var on: [[String: Any]] }
+    private var marks: [String: Mark] = [:]
+    private(set) var matching = false
+    private var generation = 0
+    /// How many files the bytes are asked of in one match: each is read whole.
+    static let maxPrints = 200
+
+    /// Works the marks out again: the phone, Photos and Import's folders, whichever are there. Folder files are read (their
+    /// heads) only when their name or size is one the phone or Photos has.
+    func rematch() {
+        generation += 1
+        let mine = generation, p = items.map(PhoneBrowse.shot), l = library.map { MacPhotos.shot($0, cloud: cloud.contains($0.id)) }
+        guard !(p.isEmpty && l.isEmpty) else { marks = [:]; matching = false; return }
+        matching = true
+        let folders = places.folders()
+        Task {
+            let f = await Task.detached(priority: .utility) { await MacFolderShots.read(folders, like: p + l) }.value
+            guard mine == generation else { return }
+            var all = p + l + f.shots
+            var r = await Task.detached(priority: .utility) { [all] in OverlapRule.match(all) }.value
+            if !r.ask.isEmpty {
+                var asked = 0
+                for i in Set(r.ask.flatMap { [$0.0, $0.1] }).sorted() where asked < Self.maxPrints {
+                    guard mine == generation else { return }
+                    switch all[i].place {
+                    case .phone: all[i].print = await phone.fingerprint(all[i].id); asked += 1
+                    case .folder: if let u = f.urls[all[i].id] { all[i].print = await Self.fingerprint(u); asked += 1 }
+                    case .photos: break                  // reading an original out of Photos to compare it is not worth the wait
+                    }
+                }
+                r = await Task.detached(priority: .utility) { [all] in OverlapRule.match(all) }.value
+            }
+            guard mine == generation else { return }
+            var next: [String: Mark] = [:]
+            for i in all.indices where all[i].place != .folder {
+                let kin = r.groups[r.of[i]].shots.filter { $0 != i }.map { all[$0] }
+                let on = kin.filter { $0.place != all[i].place }.prefix(20).map { s -> [String: Any] in
+                    s.place == .folder ? ["place": "folder", "folder": s.source, "rel": f.rels[s.id] ?? s.name] : ["place": s.place.rawValue, "id": s.id]
+                }
+                let state = all[i].place == .phone ? OverlapRule.onMac(i, r, all).rawValue : kin.contains { $0.place == .folder } ? "here" : "new"
+                next[all[i].place.rawValue + "|" + all[i].id] = Mark(state: state, on: Array(on))
+            }
+            marks = next
+            matching = false
+            places.say("phone", phoneState())
+            places.say("photos", photosState())
+        }
+    }
+
+    private static func fingerprint(_ file: URL) async -> String? { await Task.detached(priority: .utility) { ICCameraFile.fingerprintForFile(at: file) }.value }
+}
+
+/// The files in Import's folders that may be a shot the phone or Photos has.
+nonisolated enum MacFolderShots {
+    struct Found: Sendable { var shots: [OverlapRule.Shot] = []; var urls: [String: URL] = [:]; var rels: [String: String] = [:] }
+
+    static func read(_ folders: [(id: String, url: URL)], like: [OverlapRule.Shot]) async -> Found {
+        let names = Set(like.map { OverlapRule.stem($0.name) }), sizes = Set(like.map(\.bytes).filter { $0 > 0 })
+        var out = Found()
+        for (id, root) in folders where !Task.isCancelled {
+            let l = SetsIngest.list(root), cut = l.name.count + 1
+            for rel in l.files.map({ String($0.rel.dropFirst(cut)) }) + l.others.map({ String($0.dropFirst(cut)) }) {
+                let name = (rel as NSString).lastPathComponent
+                guard PhoneBrowse.isName(name) || OverlapRule.ext(name) == "arw" else { continue }
+                let u = root.appendingPathComponent(rel), bytes = Int64((try? u.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+                guard names.contains(OverlapRule.stem(name)) || sizes.contains(bytes) else { continue }
+                var s = OverlapRule.isClip(name) ? await clip(u) : still(u)
+                let key = id + "/" + rel
+                s.id = key; s.source = id; s.name = name; s.bytes = bytes
+                out.shots.append(s); out.urls[key] = u; out.rels[key] = rel
+            }
+        }
+        return out
+    }
+
+    private static func still(_ u: URL) -> OverlapRule.Shot {
+        var s = OverlapRule.Shot(id: "", place: .folder, name: "")
+        guard let src = CGImageSourceCreateWithURL(u as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] else { return s }
+        let exif = p[kCGImagePropertyExifDictionary] as? [CFString: Any], tiff = p[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+        (s.at, s.zoned) = when(exif?[kCGImagePropertyExifDateTimeOriginal] as? String, sub: exif?[kCGImagePropertyExifSubsecTimeOriginal] as? String, offset: exif?[kCGImagePropertyExifOffsetTimeOriginal] as? String)
+        s.camera = (tiff?[kCGImagePropertyTIFFModel] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        s.pixels = (p[kCGImagePropertyPixelWidth] as? Int ?? 0) * (p[kCGImagePropertyPixelHeight] as? Int ?? 0)
+        return s
+    }
+
+    /// "2026:11:28 13:42:35", its fraction and its offset, as seconds since 1970 (`OverlapRule.Shot.at`).
+    static func when(_ wall: String?, sub: String?, offset: String?) -> (Double?, Bool) {
+        let n = (wall ?? "").split(whereSeparator: { !$0.isNumber }).prefix(6).compactMap { Int($0) }
+        guard n.count == 6, n[0] > 1970 else { return (nil, false) }
+        var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(secondsFromGMT: 0)!
+        guard let d = c.date(from: DateComponents(year: n[0], month: n[1], day: n[2], hour: n[3], minute: n[4], second: n[5])) else { return (nil, false) }
+        let at = d.timeIntervalSince1970 + (Double("0." + (sub ?? "").filter(\.isNumber)) ?? 0)
+        let o = (offset ?? "").split(separator: ":")
+        guard o.count == 2, let h = Int(o[0]), let m = Int(o[1]) else { return (at, false) }
+        return (at - Double(o[0].hasPrefix("-") ? h * 3600 - m * 60 : h * 3600 + m * 60), true)
+    }
+
+    private static func clip(_ u: URL) async -> OverlapRule.Shot {
+        var s = OverlapRule.Shot(id: "", place: .folder, name: "")
+        let a = AVURLAsset(url: u)
+        if let d = try? await a.load(.creationDate), let at = try? await d.load(.dateValue) { s.at = at.timeIntervalSince1970 }
+        for i in (try? await a.load(.metadata)) ?? [] where i.identifier == .quickTimeMetadataModel { s.camera = (try? await i.load(.stringValue)) ?? "" }
+        if let t = try? await a.loadTracks(withMediaType: .video).first, let z = try? await t.load(.naturalSize) { s.pixels = Int(abs(z.width * z.height)) }
+        return s
+    }
+}
+#endif

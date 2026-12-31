@@ -1,0 +1,310 @@
+import ImageIO
+import UniformTypeIdentifiers
+import WebKit
+import XCTest
+@testable import Lumina
+
+/// The phone and Photos to browse (`phoneBrowse`, `macPhotos`), through the bridge as the page calls it, on a fake phone
+/// and a fake library: the one gate and what it remembers, the lists, the marks for shots that are on the Mac already,
+/// verified copies, and what goes wrong. The real phone and the real library are never touched.
+@MainActor
+final class PhoneBrowseTests: XCTestCase {
+    private let fm = FileManager.default
+    private var root: URL!, support: URL!, into: URL!
+
+    final class FakePhone: PhoneDevice {
+        var onChange: (() -> Void)?
+        var link = PhoneLink.none
+        var id: String? = "phone-a"
+        var name: String? = "Test iPhone"
+        var why: String?
+        var icloud = false
+        var files: [PhoneBrowse.File] = []
+        var bytes: [String: Data] = [:]
+        var prints: [String: String] = [:]
+        var plugged = true, opens = 0, stops = 0, downloads: [String] = []
+        var needsTrust = false
+        var onDownload: (() -> Void)?
+        func look() { if plugged { link = .seen; onChange?() } }
+        func open() {
+            opens += 1
+            if needsTrust { link = .locked; why = "Unlock the iPhone and tap Trust." } else { link = .ready; why = nil }
+            onChange?()
+        }
+        func stop() { stops += 1; link = .none }
+        func thumb(_ key: String, px: Int) async -> Data? { Data("thumb\(px)".utf8) }
+        func fingerprint(_ key: String) async -> String? { prints[key] }
+        func download(_ key: String, into dir: URL, as name: String) async -> (URL?, String?) {
+            downloads.append(key)
+            onDownload?()
+            guard let d = bytes[key] else { return (nil, "the iPhone was unplugged") }
+            let u = dir.appendingPathComponent(name)
+            do { try d.write(to: u) } catch { return (nil, "\(error)") }
+            return (u, nil)
+        }
+        func cancel() {}
+        func add(_ name: String, _ data: Data, at: Double, folder: String = "100APPLE", w: Int = 0, h: Int = 0) -> String {
+            let d = Date(timeIntervalSince1970: at), k = PhoneBrowse.File.key(folder: folder, name: name, bytes: Int64(data.count), at: d)
+            files.append(.init(key: k, name: name, folder: folder, bytes: Int64(data.count), at: d, w: w, h: h))
+            bytes[k] = data
+            return k
+        }
+    }
+    final class FakePhotos: MacPhotosSource {
+        var access = "ask", asks = 0, items: [MacPhotos.Item] = [], bytes: [String: Data] = [:], reads = 0
+        func ask() async { asks += 1; access = "yes" }
+        func list() async -> [MacPhotos.Item] { reads += 1; return items }
+        func thumb(_ id: String, px: Int) async -> Data? { nil }
+        func copy(_ id: String, to: URL) async -> MacPhotos.Copied {
+            guard let d = bytes[id] else { return .cloud }
+            try? d.write(to: to)
+            return .ok
+        }
+    }
+    @MainActor final class Chooser: SetsChooser {
+        var dest: URL?
+        func chooseSource(allowsDirectories: Bool) async -> URL? { nil }
+        func chooseDestination(label: String, suggested: URL?, refusal: String?) async -> URL? { dest }
+        func chooseCard(name: String, at: URL, refusal: String?) async -> URL? { nil }
+    }
+    final class Message: WKScriptMessage {
+        private let payload: Any
+        init(_ payload: Any) { self.payload = payload; super.init() }
+        override var body: Any { payload }
+        override var name: String { "lumina" }
+    }
+
+    override func setUpWithError() throws {
+        root = fm.temporaryDirectory.appendingPathComponent("phone-browse-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
+        support = root.appendingPathComponent("support", isDirectory: true)
+        into = root.appendingPathComponent("Phone shots", isDirectory: true)
+        for d in [support!, into!] { try fm.createDirectory(at: d, withIntermediateDirectories: true) }
+    }
+    override func tearDownWithError() throws { try? fm.removeItem(at: root) }
+
+    private let chooser = Chooser()
+    private let t0 = 1_796_000_000.0
+    private func jpeg(_ grey: CGFloat, at: String? = nil, offset: String? = nil) -> Data {
+        let c = CGContext(data: nil, width: 32, height: 24, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        c.setFillColor(CGColor(red: grey, green: 0.3, blue: 0.2, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 32, height: 24))
+        let out = NSMutableData(), d = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil)!
+        var exif: [CFString: Any] = [:]
+        if let at { exif[kCGImagePropertyExifDateTimeOriginal] = at }
+        if let offset { exif[kCGImagePropertyExifOffsetTimeOriginal] = offset }
+        CGImageDestinationAddImage(d, c.makeImage()!, [kCGImagePropertyExifDictionary: exif] as CFDictionary); CGImageDestinationFinalize(d)
+        return out as Data
+    }
+
+    private func bridge(_ phone: FakePhone, _ photos: FakePhotos? = nil, folders: [(id: String, url: URL)] = [], choose: Bool = true) -> SetsBridge {
+        let b = SetsBridge(chooser: chooser, supportDir: support), photos = photos ?? FakePhotos()
+        let h = b.wire(PhoneBrowseHost(supportDir: support, phone: phone, photos: photos))
+        let into = self.into!
+        if choose { h.places.destination = { PhoneTether.destination(shoot: nil, onCard: false, into: into, shot: $0, zone: TimeZone(identifier: "UTC")!) } }
+        h.places.folders = { folders }
+        h.places.shelve = { $0.lastPathComponent }
+        b.phoneBrowse = h
+        return b
+    }
+    private func call(_ b: SetsBridge, _ op: String, _ body: [String: Any] = [:]) async -> [String: Any] {
+        let (r, e) = await b.userContentController(WKUserContentController(), didReceive: Message(body.merging(["op": op]) { $1 }))
+        XCTAssertNil(e)
+        return r as? [String: Any] ?? [:]
+    }
+    private func settled(_ b: SetsBridge) async throws {
+        for _ in 0 ..< 200 { if !b.phoneBrowse.matching { return }; try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTFail("the matching never ended")
+    }
+    private func names(_ r: [String: Any]) -> [String] { (r["items"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String } }
+
+    // MARK: The gate
+
+    func testAPhoneIsOnlySeenUntilItIsLetInAndOpensByItselfAfterThat() async throws {
+        let p = FakePhone()
+        _ = p.add("IMG_0001.HEIC", Data(count: 20), at: t0)
+        let b = bridge(p)
+        var s = await call(b, "phoneBrowse")
+        XCTAssertEqual(s["link"] as? String, "seen")
+        XCTAssertEqual(s["allowed"] as? Bool, false)
+        XCTAssertEqual(p.opens, 0, "nothing on it is read before the yes")
+        let before = await call(b, "phoneBrowse", ["act": "list"])
+        XCTAssertEqual(names(before), [])
+        s = await call(b, "phoneBrowse", ["act": "allow"])
+        XCTAssertEqual(s["link"] as? String, "ready")
+        XCTAssertEqual(s["n"] as? Int, 1)
+
+        let again = FakePhone()
+        s = await call(bridge(again), "phoneBrowse")                    // the next launch
+        XCTAssertEqual(s["link"] as? String, "ready", "no second question")
+        XCTAssertEqual(again.opens, 1)
+        let other = FakePhone(); other.id = "phone-b"
+        s = await call(bridge(other), "phoneBrowse")
+        XCTAssertEqual(s["link"] as? String, "seen", "someone else's phone waits")
+        let c = bridge(FakePhone())
+        _ = await call(c, "phoneBrowse"); _ = await call(c, "phoneBrowse", ["act": "forget"])
+        s = await call(bridge(FakePhone()), "phoneBrowse")
+        XCTAssertEqual(s["allowed"] as? Bool, false)
+    }
+
+    func testTrustNotTappedYetSaysSoAndNoPhoneIsNone() async throws {
+        let p = FakePhone(); p.needsTrust = true
+        let b = bridge(p)
+        _ = await call(b, "phoneBrowse")
+        let s = await call(b, "phoneBrowse", ["act": "allow"])
+        XCTAssertEqual(s["link"] as? String, "locked")
+        XCTAssertEqual(s["why"] as? String, "Unlock the iPhone and tap Trust.")
+        let none = FakePhone(); none.plugged = false
+        let n = await call(bridge(none), "phoneBrowse")
+        XCTAssertEqual(n["link"] as? String, "none")
+    }
+
+    // MARK: The list
+
+    func testTheListIsWhatAPersonWouldCount() {
+        func f(_ n: String, _ s: Double, _ folder: String = "100APPLE") -> PhoneBrowse.File { .init(key: folder + n, name: n, folder: folder, at: Date(timeIntervalSince1970: s)) }
+        let r = PhoneBrowse.items([f("IMG_0001.HEIC", 1), f("IMG_0001.MOV", 1), f("IMG_0002.MOV", 2), f("IMG_0003.HEIC", 3), f("IMG_E0003.HEIC", 3), f("IMG_0003.AAE", 3),
+                                   f("IMG_0004.PNG", 4), f("IMG_0005.DNG", 5), f("IMG_0001.MOV", 6, "101APPLE")])
+        XCTAssertEqual(r.items.map(\.file.name), ["IMG_0001.MOV", "IMG_0005.DNG", "IMG_0003.HEIC", "IMG_0002.MOV", "IMG_0001.HEIC"], "newest first")
+        XCTAssertEqual(r.items.map(\.live), [false, false, false, false, true])
+        XCTAssertEqual(r.items.map(\.edited), [false, false, true, false, false])
+        XCTAssertEqual(r.items[0].file.folder, "101APPLE", "a clip in another folder is not that photo's movie")
+        XCTAssertEqual(r.other, 2)
+    }
+
+    func testPagesKindsAndHostileNumbers() async throws {
+        let p = FakePhone()
+        for i in 0 ..< 30 { _ = p.add(String(format: "IMG_%04d.%@", i, i % 3 == 0 ? "MOV" : "HEIC"), Data(count: 12 + i), at: t0 + Double(i)) }
+        let b = bridge(p)
+        _ = await call(b, "phoneBrowse"); _ = await call(b, "phoneBrowse", ["act": "allow"])
+        try await settled(b)
+        let one = await call(b, "phoneBrowse", ["act": "list", "from": 10, "n": 5])
+        XCTAssertEqual(names(one), ["IMG_0019.HEIC", "IMG_0018.MOV", "IMG_0017.HEIC", "IMG_0016.HEIC", "IMG_0015.MOV"])
+        XCTAssertEqual(one["total"] as? Int, 30)
+        let clips = await call(b, "phoneBrowse", ["act": "list", "kind": "clip"])
+        XCTAssertEqual(clips["total"] as? Int, 10)
+        for bad in [Double.nan, Double.infinity, -1, 1e300] as [Any] + ["x", [1], NSNull()] {
+            for f in ["from", "n", "px", "ids", "id", "kind", "only", "act"] { _ = await call(b, "phoneBrowse", ["act": "list"].merging([f: bad]) { $1 }) }
+            _ = await call(b, "macPhotos", ["act": bad])
+        }
+        XCTAssertEqual(p.downloads, [])
+    }
+
+    // MARK: Where else it lives
+
+    func testShotsOnTheMacAreMarkedAndLeftOutOfWhatIsNew() async throws {
+        let trip = root.appendingPathComponent("Trip", isDirectory: true)
+        try fm.createDirectory(at: trip, withIntermediateDirectories: true)
+        let a = jpeg(0.1), c = jpeg(0.5, at: "2026:11:30 00:53:20", offset: "+00:00")       // t0 on the clock
+        let p = FakePhone()
+        let kA = p.add("IMG_0001.JPG", a, at: t0 - 500), kC = p.add("IMG_0003.JPG", c, at: t0, w: 32, h: 24)
+        _ = p.add("IMG_0002.HEIC", Data(count: 40), at: t0 + 60, w: 40, h: 30)
+        _ = p.add("IMG_0009.HEIC", Data(count: 41), at: t0 + 90)
+        try a.write(to: trip.appendingPathComponent("Beach.jpg"))                           // renamed: only its bytes say so
+        try c.write(to: trip.appendingPathComponent("IMG_0003 (1).JPG"))
+        p.prints[kA] = try XCTUnwrap(ICCFingerprint.of(trip.appendingPathComponent("Beach.jpg")))
+        let ph = FakePhotos(); ph.access = "yes"
+        ph.items = [.init(id: "asset-2", name: "IMG_0002.JPG", at: Date(timeIntervalSince1970: t0 + 60), w: 40, h: 30)]
+        let b = bridge(p, ph, folders: [("trip", trip)])
+        _ = await call(b, "macPhotos"); _ = await call(b, "phoneBrowse"); _ = await call(b, "phoneBrowse", ["act": "allow"])
+        for _ in 0 ..< 100 where ph.reads == 0 || b.phoneBrowse.matching { try await Task.sleep(nanoseconds: 20_000_000) }
+        try await settled(b)
+        let all = await call(b, "phoneBrowse", ["act": "list"]), items = try XCTUnwrap(all["items"] as? [[String: Any]])
+        let state = Dictionary(uniqueKeysWithValues: items.map { ($0["name"] as! String, $0["state"] as! String) })
+        XCTAssertEqual(state, ["IMG_0001.JPG": "here", "IMG_0002.HEIC": "better", "IMG_0003.JPG": "here", "IMG_0009.HEIC": "new"])
+        let on = try XCTUnwrap(items.first { $0["id"] as? String == kC }?["on"] as? [[String: Any]]?)
+        XCTAssertEqual(on?.first?["place"] as? String, "folder")
+        XCTAssertEqual(on?.first?["rel"] as? String, "IMG_0003 (1).JPG")
+        let new = await call(b, "phoneBrowse", ["act": "list", "only": "new"]), st = await call(b, "phoneBrowse")
+        XCTAssertEqual(names(new), ["IMG_0009.HEIC", "IMG_0002.HEIC"])
+        XCTAssertEqual(st["counts"] as? [String: Int], ["here": 2, "better": 1, "new": 1])
+    }
+
+    // MARK: Copies
+
+    func testChosenFilesAreCopiedVerifiedIntoTheirDayAndNothingElse() async throws {
+        let p = FakePhone()
+        let a = p.add("IMG_0001.JPG", jpeg(0.1), at: 1_797_289_200), h = p.add("IMG_0002.HEIC", Data([0, 0, 0, 24] + Array("ftypheic".utf8) + Array(repeating: 7, count: 50)), at: 1_797_289_300)
+        _ = p.add("IMG_0003.HEIC", Data(count: 60), at: t0)
+        let b = bridge(p)
+        _ = await call(b, "phoneBrowse"); _ = await call(b, "phoneBrowse", ["act": "allow"])
+        let r = await call(b, "phoneBrowse", ["act": "copy", "ids": [a, h, "nope", 4] as [Any]])
+        XCTAssertEqual((r["copied"] as? [Any])?.count, 0, "a list with anything but names in it is refused whole")
+        let ok = await call(b, "phoneBrowse", ["act": "copy", "ids": [a, h, "nope"]])
+        let copied = try XCTUnwrap(ok["copied"] as? [[String: Any]])
+        XCTAssertEqual(Set(copied.compactMap { $0["rel"] as? String }), ["iPhone/IMG_0001.JPG", "iPhone/IMG_0002.HEIC"])
+        XCTAssertEqual(copied.first?["folder"] as? String, "iPhone 2026-12-14")
+        XCTAssertEqual(try Data(contentsOf: into.appendingPathComponent("iPhone 2026-12-14/iPhone/IMG_0001.JPG")), p.bytes[a])
+        XCTAssertEqual(Set(p.downloads), [a, h])
+        let twice = await call(b, "phoneBrowse", ["act": "copy", "ids": [a]])
+        XCTAssertEqual((twice["copied"] as? [[String: Any]])?.first?["had"] as? Bool, true)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: into.appendingPathComponent("iPhone 2026-12-14/iPhone").path).count, 2, "not a second copy")
+        XCTAssertFalse(fm.fileExists(atPath: support.appendingPathComponent("pick/phone-staging/phone").path))
+    }
+
+    func testAShortDownloadOtherBytesAndAnUnpluggedPhoneFailByName() async throws {
+        let p = FakePhone()
+        let short = p.add("IMG_0001.JPG", jpeg(0.1), at: t0), other = p.add("IMG_0002.JPG", jpeg(0.2), at: t0 + 1), gone = p.add("IMG_0003.JPG", jpeg(0.3), at: t0 + 2), good = p.add("IMG_0004.JPG", jpeg(0.4), at: t0 + 3)
+        p.bytes[short] = p.bytes[short]!.dropLast(3)
+        p.prints[other] = "not these bytes"
+        p.bytes[gone] = nil
+        let b = bridge(p)
+        _ = await call(b, "phoneBrowse"); _ = await call(b, "phoneBrowse", ["act": "allow"])
+        let r = await call(b, "phoneBrowse", ["act": "copy", "ids": [short, other, gone, good]])
+        XCTAssertEqual((r["copied"] as? [[String: Any]])?.compactMap { $0["id"] as? String }, [good])
+        let why = Dictionary(uniqueKeysWithValues: (r["failed"] as? [[String: Any]] ?? []).map { ($0["name"] as! String, $0["why"] as! String) })
+        XCTAssertEqual(why, ["IMG_0001.JPG": "the download is not whole", "IMG_0002.JPG": "the copy does not match the phone", "IMG_0003.JPG": "the iPhone was unplugged"])
+    }
+
+    func testStopEndsAfterTheFileInHand() async throws {
+        let p = FakePhone()
+        let ids = (0 ..< 6).map { p.add("IMG_000\($0).JPG", jpeg(CGFloat($0) / 9), at: t0 + Double($0)) }
+        let b = bridge(p)
+        _ = await call(b, "phoneBrowse"); _ = await call(b, "phoneBrowse", ["act": "allow"])
+        p.onDownload = { [weak p] in if p?.downloads.count == 2 { Task { @MainActor in _ = await b.phoneBrowse.phoneOp(["act": "cancel"]) } } }
+        let r = await call(b, "phoneBrowse", ["act": "copy", "ids": ids])
+        XCTAssertEqual(r["stopped"] as? Bool, true)
+        XCTAssertLessThan(p.downloads.count, 6)
+        let after = await call(b, "phoneBrowse")
+        XCTAssertTrue(after["copying"] is NSNull)
+    }
+
+    func testWithNoFolderChosenItSaysSoAndReadsNothing() async throws {
+        let p = FakePhone(), a = p.add("IMG_0001.JPG", jpeg(0.1), at: t0), b = bridge(p, choose: false)
+        _ = await call(b, "phoneBrowse"); _ = await call(b, "phoneBrowse", ["act": "allow"])
+        let r = await call(b, "phoneBrowse", ["act": "copy", "ids": [a]])
+        XCTAssertEqual(r["needs"] as? Bool, true)
+        XCTAssertEqual(p.downloads, [])
+    }
+
+    // MARK: Photos
+
+    func testPhotosIsAskedOnceAfterAClickAndAnICloudOriginalIsSaidNotFetched() async throws {
+        let ph = FakePhotos()
+        let data = jpeg(0.6)
+        ph.items = [.init(id: "here", name: "IMG_0001.JPG", at: Date(timeIntervalSince1970: 1_797_289_200)), .init(id: "far", name: "IMG_0002.HEIC", at: Date(timeIntervalSince1970: 1_797_289_200))]
+        ph.bytes["here"] = data
+        let b = bridge(FakePhone(), ph)
+        var s = await call(b, "macPhotos")
+        XCTAssertEqual(s["access"] as? String, "ask")
+        XCTAssertEqual(ph.asks, 0)
+        s = await call(b, "macPhotos", ["act": "allow"]); _ = await call(b, "macPhotos", ["act": "allow"])
+        XCTAssertEqual(ph.asks, 1)
+        for _ in 0 ..< 100 where (await call(b, "macPhotos"))["n"] as? Int != 2 { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertEqual(ph.reads, 1)
+        let r = await call(b, "macPhotos", ["act": "copy", "ids": ["here", "far"]])
+        XCTAssertEqual((r["copied"] as? [[String: Any]])?.first?["name"] as? String, "IMG_0001.JPG")
+        XCTAssertEqual((r["failed"] as? [[String: Any]])?.first?["why"] as? String, "only in iCloud")
+        XCTAssertEqual(try Data(contentsOf: into.appendingPathComponent("iPhone 2026-12-14/iPhone/IMG_0001.JPG")), data)
+        let items = (await call(b, "macPhotos", ["act": "list"]))["items"] as? [[String: Any]] ?? []
+        XCTAssertEqual(items.first { $0["id"] as? String == "far" }?["cloud"] as? Bool, true)
+    }
+
+    func testTheEXIFClock() {
+        XCTAssertEqual(MacFolderShots.when("2026:11:28 13:42:35", sub: "500", offset: "+09:00").0, 1_795_840_955.5)
+        XCTAssertEqual(MacFolderShots.when("2026:11:28 13:42:35", sub: nil, offset: "-03:30").0, 1_795_885_955)
+        XCTAssertEqual(MacFolderShots.when("2026:11:28 13:42:35", sub: nil, offset: nil).1, false)
+        XCTAssertNil(MacFolderShots.when("0000:00:00 00:00:00", sub: nil, offset: nil).0)
+    }
+}
+
+import ImageCaptureCore
+private enum ICCFingerprint { static func of(_ u: URL) -> String? { ICCameraFile.fingerprintForFile(at: u) } }

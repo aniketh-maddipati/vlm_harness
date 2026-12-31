@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Debug builds (Lumina Dev, the logic tests' host): Lumina-Sets.entitlements plus one key.
+	<!-- Debug builds (Lumina Dev, the logic tests' host): Lumina-Sets.entitlements plus the USB and Photos keys.
 	     Keep the two equal otherwise. Release and the probe's sandbox runs use Lumina-Sets.entitlements. -->
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
@@ -19,6 +19,9 @@
 	<!-- Tether iPhone (PhoneTetherDevice, Debug only until the owner has seen it): ImageCaptureCore finds no
 	     device in a sandboxed app without it (measured 2026-12-03: 0 devices without, 1 with). -->
 	<key>com.apple.security.device.usb</key>
+	<true/>
+	<!-- Mac pictures (MacPhotosLibrary, Debug only until the owner has seen it): the Photos library, read only. -->
+	<key>com.apple.security.personal-information.photos-library</key>
 	<true/>
 </dict>
 </plist>

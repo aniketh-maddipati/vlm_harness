@@ -2068,6 +2068,14 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             else if want == false { phoneTetherOff() }
             else { phoneTetherShootOpened() }               // plumbing asks after each read: what waited comes over
             return (phoneTetherState(), nil)
+        case "phoneBrowse":
+            // What is on the iPhone on the cable, and verified copies of the files the page names (PhoneBrowseHost). Read only.
+            guard SetsPage.current != .skim else { return (nil, "not served") }
+            return (await phoneBrowse.phoneOp(body), nil)
+        case "macPhotos":
+            // The Photos library on this Mac, the same way; macOS asks once, after the page's `allow`. Read only, no network.
+            guard SetsPage.current != .skim else { return (nil, "not served") }
+            return (await phoneBrowse.photosOp(body), nil)
         #endif
         case "skimAirdrop":
             // Live AirDrop: on (AirDrop's own landing site, the real ~/Downloads, read through
@@ -2744,8 +2752,35 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     private func phoneTetherSay() { push("__lumina.phoneTetherState && __lumina.phoneTetherState(\(Self.json(phoneTetherState())))") }
 
+    /// The phone and Photos to browse (`phoneBrowse`, `macPhotos`). `var`: the tests put fakes behind it.
+    lazy var phoneBrowse: PhoneBrowseHost = wire(PhoneBrowseHost(supportDir: supportDir))
+    func wire(_ h: PhoneBrowseHost) -> PhoneBrowseHost {
+        h.places.destination = { [weak self] shot in
+            // always the dated folder: a shoot left open is not where a phone's day belongs
+            let into = self?.phoneTetherInto()
+            return PhoneTether.destination(shoot: nil, onCard: false, into: into, intoOnCard: into.map(SetsFileOps.isCard) ?? false, shot: shot)
+        }
+        h.places.choose = { [weak self] in await self?.phoneTetherChoose() }
+        h.places.shelve = { [weak self] folder in
+            guard let self, let id = self.shelve(folder) else { return nil }
+            self.push("window.__lumina && __lumina.shelfChanged && __lumina.shelfChanged()")
+            return id
+        }
+        h.places.folders = { [weak self] in
+            guard let self, SetsPage.switchable else { return [] }
+            return self.shelf.sources.filter { $0.gone != true && !$0.card }.compactMap { s in self.shelf.url(s.id).map { (s.id, $0) } }
+        }
+        h.places.tethering = { [weak self] in self?.phoneTetherDevice.running ?? false }
+        h.places.say = { [weak self] what, state in
+            let f = what == "phone" ? "phoneBrowseState" : "macPhotosState"
+            self?.push("__lumina.\(f) && __lumina.\(f)(\(Self.json(state)))")
+        }
+        return h
+    }
+
     private func phoneTetherOn() {
         phoneTetherStore.set(true)
+        if !phoneTetherDevice.running { phoneBrowse.stop() }     // one of them holds the phone at a time
         guard !phoneTetherDevice.running else { return }
         phoneTether = PhoneTether()
         phoneTetherDevice.onChange = { [weak self] in self?.phoneTetherSay(); self?.phoneTetherPump() }
