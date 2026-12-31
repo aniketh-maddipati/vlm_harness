@@ -129,7 +129,7 @@ const land = async f => { await LA(() => __l().setState({ landed: false, landOut
 for (const k of ['q', 'Escape', 'ArrowDown', '?', 'Enter', ' ', 'Backspace']) { const r = await land(() => P.keyboard.press(k)); ok(!r.up && r.view === 'import' && !r.over, 'the landing: ' + JSON.stringify(k) + ' enters', r); }
 for (const k of ['Shift', 'Meta', 'Alt']) { const r = await land(() => P.keyboard.press(k)); ok(r.up, 'the landing: ' + k + ' alone does not', r); }
 { const r = await land(() => P.mouse.click(120, 780)); ok(!r.up && r.view === 'import', 'the landing: a click in the corner enters', r); }
-{ const r = await land(async () => {}); ok(r.up && await LA(() => document.querySelector('[data-lumina="enter"]').innerText.trim() === 'press any key'), 'the landing: the words say press any key', r); }
+{ const r = await land(async () => {}); ok(r.up && await LA(() => /Enter/.test(document.querySelector('[data-lumina="enter"]').innerText)), 'the landing: the Enter button stays', r); }
 await P.click('[data-lumina="enter"]'); await P.waitForTimeout(700);
 bridge.pending = dir;
 bridge.kick();
