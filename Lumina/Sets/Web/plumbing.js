@@ -403,20 +403,24 @@
   };
   // What is on the iPhone on the cable and in Photos on this Mac (Debug builds: SetsBridge `phoneBrowse`, `macPhotos`; a Release
   // build has neither, and `sources()` stays empty). They are no folders: each file has an id, and is copied before it opens.
-  // Here a file gets a path like a folder's ("2026-12-30/IMG_1.HEIC", a month when there are many), which is what Import shows.
-  const farOf = (id, op) => ({ id, op, st: null, rel: new Map(), of: new Map(), list: null });
+  // Here a file gets a path like a folder's ("2026-12-30/IMG_1.HEIC"), which is what Import shows.
+  const farOf = (id, op) => ({ id, op, st: null, rel: new Map(), of: new Map(), all: [], list: null, run: null, grown: false, t: 0 });
   const FAR = [farOf('cable:', 'phoneBrowse'), farOf('photos:', 'macPhotos')], farBy = id => FAR.find(f => f.id === id);
-  const farSay = (f, st) => { if (!st || typeof st !== 'object' || Array.isArray(st)) return st; const was = f.st; f.st = st; if (was && (was.n !== st.n || was.link !== st.link || JSON.stringify(was.counts) !== JSON.stringify(st.counts) || was.matching !== st.matching)) f.list = null; const I = window.LuminaImport; if (I && I.on && I.far) I.far(id2(f, was, st)); return st; };
-  const id2 = (f, was, st) => was && !st.copying && (was.n !== st.n || was.matching !== st.matching || JSON.stringify(was.counts) !== JSON.stringify(st.counts)) ? f.id : null;
   const farAsk = (f, args) => native(f.op, args);
-  const farDay = (ms, month) => { if (ms == null) return 'No date'; const d = new Date(ms), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + (month ? '' : '-' + p(d.getDate())); };
-  const farRead = f => f.list || (f.list = (async () => {
-    const all = []; let r;
+  // A state from the Mac. A long library comes in parts, the newest first: what grew is read on from where it was, no more than
+  // once in 1.5 s; anything else that changed (marks, another phone) is read afresh.
+  const farSay = (f, st) => { if (!st || typeof st !== 'object' || Array.isArray(st)) return st; const was = f.st; f.st = st; const marks = !was || was.link !== st.link || was.matching !== st.matching || !!was.reading !== !!st.reading || JSON.stringify(was.counts) !== JSON.stringify(st.counts), more = !!was && was.n !== st.n;
+    if (marks || more) { f.grown = !marks && !!st.reading && st.n > was.n && (f.grown || !!f.list); f.list = null; }
+    const I = window.LuminaImport, on = I && I.on && I.far; if (on) { clearTimeout(f.t); if (was && !st.copying && (marks || more)) { I.far(); f.t = setTimeout(() => { if (I.on) I.far(f.id); }, f.grown ? 1500 : 0); } else I.far(); } return st; };
+  const farDay = ms => { if (ms == null) return 'No date'; const d = new Date(ms), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+  const farRead = f => f.list || (f.list = f.run = (async before => {
+    try { await before; } catch (_) {}
+    const all = f.grown ? f.all.slice() : []; f.grown = false; let r;
     do { r = await farAsk(f, { act: 'list', from: all.length, n: 500 }); if (!r || !Array.isArray(r.items)) throw new Error('no list'); all.push(...r.items); } while (r.items.length && all.length < r.total);
-    const rel = new Map(), of = new Map(), month = all.length > 3000;
-    for (const x of all) { const m = /^(.*?)(\.[^.]*)?$/.exec(String(x.name).replace(/\//g, ':')), d = farDay(x.at, month); let p = d + '/' + m[0], n = 1; while (rel.has(p)) p = d + '/' + m[1] + ' (' + ++n + ')' + (m[2] || ''); rel.set(p, x); of.set(x.id, p); }
-    f.rel = rel; f.of = of; return all;
-  })().catch(e => { f.list = null; throw e; }));
+    const rel = new Map(), of = new Map();
+    for (const x of all) { if (of.has(x.id)) continue; const m = /^(.*?)(\.[^.]*)?$/.exec(String(x.name).replace(/\//g, ':')), d = farDay(x.at); let p = d + '/' + m[0], n = 1; while (rel.has(p)) p = d + '/' + m[1] + ' (' + ++n + ')' + (m[2] || ''); rel.set(p, x); of.set(x.id, p); }
+    f.all = all; f.rel = rel; f.of = of; return all;
+  })(f.run).catch(e => { f.list = null; throw e; }));
   const far = {
     sources: () => FAR.filter(f => f.st).map(f => { const s = f.st, ph = f.id === 'cable:', c = s.counts || {}; return ph
       ? { id: f.id, far: true, kind: 'phone', name: s.name || 'iPhone', ask: !!s.ask, shown: !s.ask && !!s.link && s.link !== 'none', there: s.link === 'ready', link: s.link, why: s.why || '', photos: s.photos || 0, clips: s.clips || 0, new: c.new || 0, matching: !!s.matching, icloud: !!s.icloud, copying: s.copying || null }

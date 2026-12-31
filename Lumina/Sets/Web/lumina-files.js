@@ -34,9 +34,9 @@
     return out;
   }
   const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }).compare, base = r => r.replace(/^air:/, '').split('/').pop();
-  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  // "2026-12-30" → "Wed, Dec 30", with the year when it is not this one; "2026-12" → "December 2026"
-  function when(s, now) { const m = /^(\d{4})-(\d\d)(?:-(\d\d))?$/.exec(s); if (!m) return s; if (!m[3]) return LONG[m[2] - 1] + ' ' + m[1]; return DAYS[new Date(+m[1], m[2] - 1, +m[3]).getDay()] + ', ' + MON[m[2] - 1] + ' ' + +m[3] + (+m[1] === (now || new Date()).getFullYear() ? '' : ', ' + m[1]); }
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  // "2026-12-30" → "Wed, Dec 30", with the year when it is not this one
+  function when(s, now) { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s); return !m ? s : DAYS[new Date(+m[1], m[2] - 1, +m[3]).getDay()] + ', ' + MON[m[2] - 1] + ' ' + +m[3] + (+m[1] === (now || new Date()).getFullYear() ? '' : ', ' + m[1]); }
   // `far`: a phone or a library, by day, the last day and the last shot first, as it gives them; `have`: what is on this Mac already.
   function tree(photos, clips, far, have) {
     const has = new Set(have || []), top = { key: '', kids: new Map(), files: [], n: 0, v: 0 };
