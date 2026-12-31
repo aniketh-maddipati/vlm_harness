@@ -26,7 +26,6 @@ export class B extends Bridge {
   survey(id) { const L = list(at(id)), cut = L.name.length + 1; const f = L.files.map(x => x.rel.slice(cut)), v = L.others.filter(isClip).map(x => x.slice(cut)), k = this.fake[id]; return { types: { photos: f.reduce((o, x) => { const e = x.split('.').pop().toUpperCase(); o[e] = (o[e] || 0) + 1; return o; }, {}), video: { MP4: v.length } }, photos: k ? k[0] : f.length, clips: k ? k[1] : v.length, pics: f.slice(0, 24), vids: v.slice(0, k ? k[1] : 12) }; }
   async handle(m) {
     this.ops.push(m.op === 'shelf' ? 'shelf:' + m.act : m.op);
-    if (m.op === 'phoneTether' && this.cable) { (this.cableAsks = this.cableAsks || []).push(m); if (m.choose) this.cable.needs = false; else if (m.on != null) this.cable.on = m.on; return { line: '', arrived: 0, waiting: 0, failed: 0, why: null, device: null, ready: false, ...this.cable }; }
     if (m.op === 'sideClips') { this.sides.push(m); return true; }
     if (m.op === 'closeShoot') { this.current = null; return true; }
     if (m.op === 'folderBeside') return { no: true };

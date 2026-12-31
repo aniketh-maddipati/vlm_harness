@@ -385,7 +385,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
             let inside = String(url.standardizedFileURL.path.dropFirst(prefix.count))
             let rel = out.name + "/" + inside
             if Self.tetherJpeg(inside: inside, ext: ext) {
-                out.files.append((rel, v.fileSize ?? 0))             // Tether iPhone's copies (Debug builds only)
+                out.files.append((rel, v.fileSize ?? 0))             // copies off the iPhone (Debug builds only)
             } else if Self.isHeicName(name) {
                 heics.append((rel, v.fileSize ?? 0))
             } else if ext != "arw" && ext != "dng" && ext != "xmp" {
@@ -529,7 +529,7 @@ nonisolated final class SetsIngest: @unchecked Sendable {
         if Self.isHeicName(p.rel) { return try heic(p.rel) }
         let key = Self.key(p, upright: false) as NSString
         if let hit = previewCache.object(forKey: key) { lock.withLock { stats.cacheHits += 1 }; return hit as Data }
-        // A JPEG is its own preview, from its first byte (Tether iPhone's copies); a RAW's never starts at 0.
+        // A JPEG is its own preview, from its first byte (copies off the iPhone); a RAW's never starts at 0.
         guard p.offset > 0 || (p.offset == 0 && Self.isJpegName(p.rel)), p.length > 0, p.length <= 64 << 20 else { throw Failure(.bad, "no preview range") }
         // The start of the preview usually came with the head: only the rest is read from the card.
         var data = Data()

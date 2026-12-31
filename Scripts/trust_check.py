@@ -121,7 +121,7 @@ for f, t in SWIFT.items():
         if re.search(r'\bNSLog\(|(?<![\w.])print\(|debugPrint\(', line):
             FAILS.append('%s: NSLog or print: log through LuminaLog, names and paths private (TRUST.md I8): %s' % (f, line.strip()[:100]))
 # The phone and Photos are read only (TRUST.md): the frameworks in named files, and none of the calls that change either.
-PHONE = {'Lumina/Sets/Core/' + n for n in ('PhoneCable.swift', 'PhoneTetherDevice.swift', 'PhoneBrowseDevice.swift', 'PhoneBrowseHost.swift')}
+PHONE = {'Lumina/Sets/Core/' + n for n in ('PhoneCable.swift', 'PhoneBrowseDevice.swift', 'PhoneBrowseHost.swift')}
 for f, t in SWIFT.items():
     if re.search(r'^import Photos\b', t, re.M) and f != 'Lumina/Sets/Core/MacPhotos.swift':
         FAILS.append('%s: Photos outside MacPhotos.swift (TRUST.md: one reader, read only)' % f)

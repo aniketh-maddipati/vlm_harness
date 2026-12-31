@@ -1534,7 +1534,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 probeBodies(Dictionary(uniqueKeysWithValues: real.sorted { $0.key < $1.key }.prefix(Self.maxBodies).map { ($0.key, $0.value) }))
             }
             #if DEBUG
-            phoneTetherShootOpened()                         // Tether iPhone: shots that waited for a shoot come over
+            phoneBrowse.pump()                               // new shots on the iPhone that waited for a shoot come over
             #endif
             return (["id": id, "session": session ?? NSNull(), "header": editFacts()] as [String: Any], nil)
         case "shootHeader":
@@ -2106,21 +2106,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard SetsPage.current != .skim else { return (nil, "not served") }
             return (await phoneAirdropOpen((body["names"] as? [String] ?? []).prefix(5000).map { $0 }, add: body["add"] as? Bool == true), nil)
         #if DEBUG
-        case "phoneTether":
-            // Tether iPhone (Debug builds only; PhoneTether, PhoneTetherDevice): on, off, or with `on: null` the state,
-            // which also brings the tether back after a relaunch when it was left on (`pick/tether.json`). While on, an
-            // iPhone on the USB cable is watched; each shot it adds is copied (verified) into the open shoot's folder,
-            // under iPhone/, and named to the page to join the shoot; with no shoot open into a dated folder in the one chosen
-            // for them (`choose: true` is its panel), which goes on Import. Nothing on the phone is written or deleted.
-            guard SetsPage.current != .skim else { return (nil, "not served") }
-            let want = body["on"] as? Bool
-            if body["choose"] as? Bool == true { await phoneTetherChoose(); return (phoneTetherState(), nil) }
-            if want == true || (want == nil && phoneTetherStore.on && !phoneTetherDevice.running) { phoneTetherOn() }
-            else if want == false { phoneTetherOff() }
-            else { phoneTetherShootOpened() }               // plumbing asks after each read: what waited comes over
-            return (phoneTetherState(), nil)
         case "phoneBrowse":
-            // What is on the iPhone on the cable, and verified copies of the files the page names (PhoneBrowseHost). Read only.
+            // What is on the iPhone on the cable, verified copies of the files the page names, and of each photo taken from then on
+            // (PhoneBrowseHost, PhoneTether). Read only.
             guard SetsPage.current != .skim else { return (nil, "not served") }
             return (await phoneBrowse.phoneOp(body), nil)
         case "macPhotos":
@@ -2743,30 +2731,21 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     #if DEBUG
-    // MARK: Tether iPhone (PhoneTether, PhoneTetherDevice; Debug builds only)
+    // MARK: The iPhone on the cable and Photos (PhoneBrowseHost, PhoneTether; Debug builds only)
 
-    /// The switch, kept across launches in `pick/tether.json`.
+    /// `pick/tether.json`.
     private struct PhoneTetherStore {
         let file: URL
         private var all: [String: Any] { (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:] }
-        var on: Bool { all["on"] as? Bool == true }
-        /// The folder chosen for the shots that come while no shoot is open (a security-scoped bookmark).
+        /// The folder chosen for what is copied off the phone and out of Photos (a security-scoped bookmark).
         var into: Data? { (all["into"] as? String).flatMap { Data(base64Encoded: $0) } }
-        func set(_ on: Bool) { put("on", on) }
-        func setInto(_ bookmark: Data) { put("into", bookmark.base64EncodedString()) }
-        private func put(_ key: String, _ value: Any) {
-            var a = all; a[key] = value
+        func setInto(_ bookmark: Data) {
+            var a = all; a["into"] = bookmark.base64EncodedString()
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? JSONSerialization.data(withJSONObject: a).write(to: file, options: .atomic)
         }
     }
     private var phoneTetherStore: PhoneTetherStore { PhoneTetherStore(file: supportDir.appendingPathComponent("pick", isDirectory: true).appendingPathComponent("tether.json")) }
-    /// Downloads land here first (the app's own container), are checked whole, then copied verified into the shoot.
-    private var phoneTetherStaging: URL { supportDir.appendingPathComponent("pick", isDirectory: true).appendingPathComponent("tether-staging", isDirectory: true) }
-    private let phoneTetherDevice = PhoneTetherDevice()
-    private var phoneTether = PhoneTether()
-    private var phoneTetherBusy = false
-    private var phoneTetherWhy: String?
     private var phoneTetherResolved: (bookmark: Data, url: URL)?
 
     /// Where shots go while no shoot is open: the folder chosen for them, else Handoff's Save to; nil until one is chosen.
@@ -2788,21 +2767,9 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             if let bm = try? p.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) { phoneTetherStore.setInto(bm); phoneTetherResolved = nil }
             break
         }
-        phoneTetherShootOpened()
     }
 
     private func phoneTetherShoot() -> URL? { lastOpened.flatMap { ingest.root(named: $0.lastPathComponent) != nil ? $0 : nil } }
-
-    private func phoneTetherState() -> [String: Any] {
-        let d = phoneTetherDevice
-        return ["on": d.running, "device": d.deviceName ?? NSNull(), "ready": d.ready, "line": phoneTether.line(device: d.deviceName),
-                "arrived": phoneTether.arrived.count, "waiting": phoneTether.queued.count, "failed": phoneTether.failed.count,
-                "needs": d.running && phoneTetherShoot() == nil && phoneTetherInto() == nil,
-                "lastSec": phoneTether.lastSeconds ?? NSNull(), "medianSec": phoneTether.medianSeconds ?? NSNull(),
-                "why": (d.running ? (d.why ?? phoneTetherWhy) : nil) ?? NSNull()]
-    }
-
-    private func phoneTetherSay() { push("__lumina.phoneTetherState && __lumina.phoneTetherState(\(Self.json(phoneTetherState())))") }
 
     /// The phone and Photos to browse (`phoneBrowse`, `macPhotos`). `var`: the tests put fakes behind it.
     lazy var phoneBrowse: PhoneBrowseHost = wire(PhoneBrowseHost(supportDir: supportDir))
@@ -2822,7 +2789,11 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let self, SetsPage.switchable else { return [] }
             return self.shelf.sources.filter { $0.gone != true && !$0.card }.compactMap { s in self.shelf.url(s.id).map { (s.id, $0) } }
         }
-        h.places.tethering = { [weak self] in self?.phoneTetherDevice.running ?? false }
+        h.places.live = { [weak self] shot in
+            let shoot = self?.phoneTetherShoot(), into = shoot == nil ? self?.phoneTetherInto() : nil
+            return PhoneTether.destination(shoot: shoot, onCard: shoot.map(SetsFileOps.isCard) ?? false, into: into, intoOnCard: into.map(SetsFileOps.isCard) ?? false, shot: shot)
+        }
+        h.places.arrived = { [weak self] in self?.phoneArrived($0) }
         h.places.say = { [weak self] what, state in
             let f = what == "phone" ? "phoneBrowseState" : "macPhotosState"
             self?.push("__lumina.\(f) && __lumina.\(f)(\(Self.json(state)))")
@@ -2830,109 +2801,25 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         return h
     }
 
-    private func phoneTetherOn() {
-        phoneTetherStore.set(true)
-        if !phoneTetherDevice.running { phoneBrowse.stop() }     // one of them holds the phone at a time
-        guard !phoneTetherDevice.running else { return }
-        phoneTether = PhoneTether()
-        phoneTetherDevice.onChange = { [weak self] in self?.phoneTetherSay(); self?.phoneTetherPump() }
-        phoneTetherDevice.onAdded = { [weak self] items in
-            guard let self else { return }
-            self.phoneTether.added(items)
-            LuminaLog.app.notice("phone tether: \(items.count, privacy: .public) new on the phone")
-            self.phoneTetherSay(); self.phoneTetherPump()
-        }
-        phoneTetherDevice.start()
-        phoneBrowse.tetherChanged()
-    }
-
-    private func phoneTetherOff() {
-        phoneTetherStore.set(false)
-        phoneTetherDevice.stop()
-        phoneTetherDevice.onChange = nil; phoneTetherDevice.onAdded = nil
-        phoneTether = PhoneTether()
-        phoneTetherWhy = nil
-        phoneBrowse.tetherChanged()
-    }
-
-    /// Copies what the phone added, one file at a time, into the open shoot's iPhone/ folder; when the queue is
-    /// empty, the copies made are named to the page in one listing (rels inside the shoot's own root).
-    private func phoneTetherPump() {
-        guard !phoneTetherBusy, phoneTetherDevice.ready, !phoneTether.queued.isEmpty else { return }
-        phoneTetherBusy = true
-        Task { @MainActor in
-            var landed: [(rel: String, size: Int)] = [], landedIn: URL?
-            while let it = phoneTether.next() {
-                let shoot = phoneTetherShoot(), into = shoot == nil ? phoneTetherInto() : nil
-                let to = PhoneTether.destination(shoot: shoot, onCard: shoot.map(SetsFileOps.isCard) ?? false, into: into, intoOnCard: into.map(SetsFileOps.isCard) ?? false, shot: it.shot)
-                guard case .folder(let dest) = to else {
-                    phoneTether.putBack(it)
-                    if case .wait(let why) = to { phoneTetherWhy = why }
-                    break
-                }
-                phoneTetherWhy = nil
-                let staging = phoneTetherStaging
-                try? FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-                let tmpName = UUID().uuidString + "." + (it.name as NSString).pathExtension
-                let got: (URL?, String?) = await withCheckedContinuation { c in
-                    phoneTetherDevice.download(it.key, into: staging, as: tmpName) { url, why in c.resume(returning: (url, why)) }
-                }
-                phoneTetherDevice.forget(it.key)
-                guard let staged = got.0 else {
-                    LuminaLog.app.error("phone tether: download failed: \(got.1 ?? "?", privacy: .public)")
-                    phoneTether.failed(it); continue
-                }
-                let target = dest.appendingPathComponent(it.name), size = it.size
-                let outcome: Result<URL, Error> = await Task.detached(priority: .userInitiated) {
-                    defer { try? FileManager.default.removeItem(at: staged) }
-                    guard PhoneTether.whole(staged, size: size) else { return .failure(SetsFileOps.Failure("the download of \(target.lastPathComponent) is not whole")) }
-                    do {
-                        switch try SetsFileOps.copyVerified(staged, to: target) {
-                        case .copied(let u), .renamed(let u), .alreadyThere(let u): return .success(u)
-                        }
-                    } catch { return .failure(error) }
-                }.value
-                switch outcome {
-                case .success(let url):
-                    phoneTether.landed(it, at: Date())
-                    if let shoot {
-                        let rel = shoot.lastPathComponent + "/" + PhoneTether.folderName + "/" + url.lastPathComponent
-                        if shoot != landedIn { landed = []; landedIn = shoot }
-                        if !landed.contains(where: { $0.rel == rel }) { landed.append((rel, Int(size))) }
-                    }
-                    phoneTetherShelve(dest.deletingLastPathComponent())
-                    LuminaLog.app.notice("phone tether: copied, shutter → shoot \(self.phoneTether.lastSeconds ?? -1, privacy: .public) s")
-                case .failure(let e):
-                    LuminaLog.app.error("phone tether: copy failed: \(String(describing: e), privacy: .public)")
-                    phoneTether.failed(it)
-                }
-                phoneTetherSay()
-            }
-            phoneTetherBusy = false
-            phoneTetherSay()
-            if !landed.isEmpty, let shoot = landedIn, shoot == phoneTetherShoot() {
-                var l = SetsIngest.Listing(name: shoot.lastPathComponent)
-                l.files = landed
-                var d = l.dictionary
-                d["add"] = true
-                d["source"] = "iPhone"
-                d["workers"] = ingest.workers
-                onEvent?("phone tether: \(landed.count) copied into \(shoot.lastPathComponent)/\(PhoneTether.folderName)")
-                push("__lumina.phoneTetherArrived && __lumina.phoneTetherArrived(\(Self.json(d)))")
-            }
-            if !phoneTether.queued.isEmpty, phoneTetherWhy == nil { phoneTetherPump() }
-        }
-    }
-
-    /// The folder the phone's shots went into is one of Import's, and its square says what came.
-    private func phoneTetherShelve(_ folder: URL) {
-        guard let id = shelve(folder) else { return }
-        shelf.tether = id
+    /// Photos taken on the phone just now were copied: their folder is on Import, and those in the open shoot join it, named to the
+    /// page in one listing.
+    private func phoneArrived(_ files: [URL]) {
+        for folder in Set(files.map { $0.deletingLastPathComponent().deletingLastPathComponent() }) { if let id = shelve(folder) { shelf.tether = id } }
         push("window.__lumina && __lumina.shelfChanged && __lumina.shelfChanged()")
+        guard let shoot = phoneTetherShoot() else { return }
+        let dir = shoot.appendingPathComponent(PhoneTether.folderName, isDirectory: true).path
+        var l = SetsIngest.Listing(name: shoot.lastPathComponent)
+        l.files = files.filter { $0.deletingLastPathComponent().path == dir }.map {
+            (rel: shoot.lastPathComponent + "/" + PhoneTether.folderName + "/" + $0.lastPathComponent, size: (try? $0.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+        }
+        guard !l.files.isEmpty else { return }
+        var d = l.dictionary
+        d["add"] = true
+        d["source"] = "iPhone"
+        d["workers"] = ingest.workers
+        onEvent?("phone: \(l.files.count) copied into \(shoot.lastPathComponent)/\(PhoneTether.folderName)")
+        push("__lumina.phoneArrived && __lumina.phoneArrived(\(Self.json(d)))")
     }
-
-    /// A shoot was opened: what waited on the phone for one comes over now.
-    func phoneTetherShootOpened() { if phoneTetherDevice.running { phoneTetherWhy = nil; phoneTetherPump() } }
     #endif
 
     /// The workshop's kept folders (`skim/places.json`, SkimPlaces).

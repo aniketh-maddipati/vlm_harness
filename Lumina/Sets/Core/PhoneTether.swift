@@ -1,23 +1,19 @@
 import Foundation
 
-/// Tether iPhone (Debug builds; ~/LuminaEvidence/iphone-tether/spike.md): an iPhone on the USB cable, its new shots
-/// copied into the open shoot's folder as they are taken. `PhoneTetherDevice` talks to the phone (ImageCaptureCore);
-/// this is the decision half: which of the phone's files to take, where the copy goes, when a copy counts as done,
-/// and the count the page shows. The phone is only ever read: nothing on it is renamed, written or deleted.
-/// Foundation only.
+/// New shots off the iPhone on the cable (Debug builds): once a phone is let in on Import, each photo taken while it is
+/// plugged in is copied by itself. `PhoneBrowseHost` talks to the phone; this is the decision half: which files to take, where
+/// the copy goes, and the count the page shows. The phone is only ever read. Foundation only.
 nonisolated struct PhoneTether: Sendable {
     /// The sub-folder of the shoot's folder the copies land in.
     static let folderName = "iPhone"
 
-    /// A file on the phone the tether takes: a JPEG (the phone's own conversion of a HEIC, the default
-    /// presentation) or a ProRAW DNG. No folder in the name, not hidden. HEIC is left on the phone: the
-    /// converted presentation never offers it, and Sort can't read it yet.
+    /// A photo that comes by itself. A clip is left on the phone until it is asked for: it can be gigabytes.
     static func isName(_ name: String) -> Bool {
         guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/"), name != "..", name.utf8.count <= 255 else { return false }
-        return ["jpg", "jpeg", "dng"].contains((name as NSString).pathExtension.lowercased())
+        return ["heic", "heif", "hif", "jpg", "jpeg", "dng"].contains((name as NSString).pathExtension.lowercased())
     }
 
-    /// The device kinds the tether listens to (ImageCaptureCore's `productKind`). A camera or a card reader is
+    /// The device kinds Lumina listens to (ImageCaptureCore's `productKind`). A camera or a card reader is
     /// never one: cards stay the card watcher's, read only.
     static func isPhone(productKind: String?) -> Bool { productKind == "iPhone" || productKind == "iPad" }
 
@@ -43,38 +39,18 @@ nonisolated struct PhoneTether: Sendable {
         return String(format: "iPhone %04d-%02d-%02d", d.year ?? 0, d.month ?? 0, d.day ?? 0)
     }
 
-    /// A downloaded file is whole when it has the size the phone gave and starts like its kind
-    /// (JPEG FF D8, DNG a TIFF header). The verified copy into the shoot checks the bytes after that.
-    static func whole(_ url: URL, size: Int64) -> Bool {
-        guard let h = try? FileHandle(forReadingFrom: url) else { return false }
-        defer { try? h.close() }
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
-              let got = (attrs[.size] as? NSNumber)?.int64Value, got == size, size > 0,
-              let head = try? h.read(upToCount: 4), head.count == 4 else { return false }
-        let b = [UInt8](head)
-        switch url.pathExtension.lowercased() {
-        case "jpg", "jpeg": return b[0] == 0xFF && b[1] == 0xD8
-        case "dng": return (b[0] == 0x49 && b[1] == 0x49 && b[2] == 0x2A) || (b[0] == 0x4D && b[1] == 0x4D && b[3] == 0x2A)
-        default: return false
-        }
-    }
-
     /// One file the phone offered.
     struct Item: Sendable, Equatable {
-        var key: String          // stable for one session with the phone: name, size, creation time
+        var key: String          // `PhoneBrowse.File.key`
         var name: String
         var size: Int64
         var shot: Date?          // the shutter (EXIF creation time), for shutter → tile
-        static func key(name: String, size: Int64, created: Date?) -> String {
-            "\(name)|\(size)|\(Int((created ?? .distantPast).timeIntervalSince1970))"
-        }
     }
 
     /// One copy that landed in the shoot.
     struct Arrival: Sendable, Equatable { var name: String; var size: Int64; var seconds: Double? }
 
-    /// Files the phone added since the tether went on (the catalog it had then is never taken), in the order
-    /// they came; each taken once.
+    /// Photos taken since the phone was plugged in (what was on it then is never taken), in the order they came; each once.
     private(set) var queued: [Item] = []
     private(set) var taken: Set<String> = []
     private(set) var arrived: [Arrival] = []
@@ -110,9 +86,12 @@ nonisolated struct PhoneTether: Sendable {
         queued.insert(it, at: 0)
     }
 
-    /// The page's quiet line: "iPhone · 12 arrived", with what waits and what failed.
-    func line(device: String?) -> String {
-        guard device != nil else { return "Plug in the iPhone and unlock it" }
+    /// Unplugged: what had not come yet is an ordinary new photo the next time, there to be chosen.
+    mutating func unplugged() { queued = [] }
+
+    /// The page's quiet line: "iPhone · 12 arrived", with what waits and what failed. Empty until there is something to say.
+    var line: String {
+        guard !(arrived.isEmpty && queued.isEmpty && failed.isEmpty) else { return "" }
         var parts = ["iPhone · \(arrived.count) arrived"]
         if !queued.isEmpty { parts.append("\(queued.count) waiting") }
         if !failed.isEmpty { parts.append("\(failed.count) failed") }

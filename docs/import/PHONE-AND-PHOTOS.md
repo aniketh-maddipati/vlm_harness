@@ -13,11 +13,11 @@ changed; copies are verified; nothing leaves the Mac. Copying from Photos may do
 | `list` | `from`, `n` (≤ 500), `kind`: `photo` / `clip`, `only`: `new` (all whose best original is not here yet) or one state | `{total, all, from, items}` |
 | `thumb` | `id`, `px` (64 to 1024) | a JPEG `data:` URL, or null |
 | `copy` | `ids` (≤ 5000), one file at a time | at the end `{copied: [{id, name, rel, folder, had}], failed: [{id, name, why}], stopped}` |
-| `choose` | the folder panel for where copies go (the tether's folder) | the state |
+| `choose` | the folder panel for where copies go | the state |
 | `cancel` | stops the copy | the state |
 | `match` | works the marks out again (after a folder was added on Import) | the state |
 
-- State: `{ask, link, name, allowed, n, photos, clips, other, counts: {new, better, cloud, maybe, here}, matching, icloud, tether, why, copying: {done, of, failed} | null}`.
+- State: `{ask, link, name, allowed, n, photos, clips, other, counts: {new, better, cloud, maybe, here}, matching, icloud, why, arrived, coming, missed, line, waits, needs, copying: {done, of, failed} | null}`.
 - `ask`: true means Lumina has not looked: show "Connect iPhone" and call `allow` on the click. Never call `allow` by itself.
   While macOS's question is open, or after a no, `link` stays `none`: the Mac does not say which.
 - `link`: `none`, `seen` (show the gate), `opening`, `locked` (show `why`; it goes on by itself), `reading`, `ready`.
@@ -28,8 +28,9 @@ changed; copies are verified; nothing leaves the Mac. Copying from Photos may do
   `needs: true` means no folder is chosen yet: call `choose`, then copy again. Copies go to `iPhone <day>/iPhone/`, never
   into the open shoot.
 - Pushed on every change, if the page defines it: `__lumina.phoneBrowseState(state)`.
-- While Tether iPhone is on, `tether` is true and there is no list: one of them holds the phone at a time.
-  The state is sent again when Tether goes on or off, so `ask` (or the list, for a phone let in before) comes back without a reload.
+- Photos taken while the phone is plugged in are copied by themselves, one at a time, never during a copy that was asked for: `arrived`, `coming`,
+  `missed` count them, `line` is the key bar's text, `waits` says why they stay on the phone, `needs` that a folder has to be chosen (`choose`).
+  In the open shoot's `iPhone/`, else the day's folder. Clips, and photos that turn up with an old date, are only listed. `__lumina.phoneArrived(listing)` joins them to the shoot.
 
 ## `macPhotos`
 
@@ -111,7 +112,7 @@ Mac Photos, whole path: Add tile → macOS's prompt → 12,898 photos and 1,200 
 
 What was wrong, and is the page's to fix (`lumina-import.js`, `lumina-files.js`):
 
-- While Tether iPhone is on, the Add tile leaves "iPhone" out and says nothing (`tether: true`, `why` are in the state).
+- ~~While Tether iPhone is on, the Add tile leaves "iPhone" out and says nothing.~~ Gone: one square, no Tether switch (2026-12-31).
 - File ▸ Add from Phone over Import: Import's squares are drawn on top of the phone page.
 - The whole library can be grabbed with one ⌘A, and "Copy and sort 12,898 photos" then starts with no question and no look at the free space.
 - After leaving Import and coming back, ⌘Z no longer takes a grab back.

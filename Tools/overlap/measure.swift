@@ -147,21 +147,41 @@ func speed() async {
         await MainActor.run { lines.forEach(say) }
     }.value
 }
-/// Import's iPhone, then Tether, then Import's again, each taking over at once, as the app's switch does: does each get the phone?
+/// Let go and looked for again, three times: is the phone found each time?
 func again() async {
     func wait(_ s: Double, _ ok: () -> Bool) async { let t = Date(); while !ok(), Date().timeIntervalSince(t) < s { try? await Task.sleep(nanoseconds: 100_000_000) } }
-    let d = PhoneBrowseDevice(), t = PhoneTetherDevice()
+    let d = PhoneBrowseDevice()
     for round in 1...3 {
-        d.look(); await wait(8) { d.link != .none }; let found = d.link.rawValue
+        let t = Date(); d.look(); await wait(8) { d.link != .none }; let found = d.link.rawValue, took = ms(t)
         d.open(); await wait(12) { d.link == .ready }
         let f = d.files.first { OverlapRule.ext($0.name) == "heic" }
-        say("round \(round): import \(found) → \(d.link.rawValue), \(d.files.count) files, originals \(d.originalsOn), a HEIC reads: \(f == nil ? "none" : await d.digest(f!.key) != nil ? "yes" : "no")")
+        say("round \(round): \(found) in \(took) → \(d.link.rawValue), \(d.files.count) files, originals \(d.originalsOn), a HEIC reads: \(f == nil ? "none" : await d.digest(f!.key) != nil ? "yes" : "no")")
         d.stop()
-        t.start(); await wait(12) { t.ready }
-        say("  tether: found \(t.deviceName != nil), ready \(t.ready)")
-        t.stop()
     }
 }
-Task { @MainActor in switch what { case "again": await again(); case "photos": await photos(); case "both": await both(); case "speed": await speed(); case "fetch": await fetch(); default: await phone() }; quit() }
+/// A photo taken now: when the phone offers it, and that its copy is whole.
+func live() async {
+    let d = PhoneBrowseDevice()
+    d.onChange = { if d.link == .seen { d.open() } }
+    d.look()
+    while d.link != .ready { try? await Task.sleep(nanoseconds: 100_000_000) }
+    let known = Set(d.files.map(\.key)), end = Date().addingTimeInterval(45)
+    say("\(known.count) files. Take a photo now.")
+    var seen = known
+    while Date() < end {
+        for f in d.files where !seen.contains(f.key) {
+            seen.insert(f.key)
+            say("offered: \(OverlapRule.ext(f.name)), \(f.bytes) bytes, " + (f.at.map { String(format: "%.1f s after the shutter", Date().timeIntervalSince($0)) } ?? "no time"))
+            guard !OverlapRule.isClip(f.name) else { continue }
+            let t = Date(), (u, why) = await d.download(f.key, into: tmp, as: UUID().uuidString + "." + OverlapRule.ext(f.name))
+            guard let u else { say("  copy failed: \(why ?? "?")"); continue }
+            let there = await d.digest(f.key), here = try? SetsFileOps.sha256(file: u)
+            say("  copied and checked in \(ms(t)): whole \(PhoneBrowse.whole(u, bytes: f.bytes)), same bytes \(there != nil && there == here)")
+        }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+    }
+    d.stop()
+}
+Task { @MainActor in switch what { case "again": await again(); case "live": await live(); case "photos": await photos(); case "both": await both(); case "speed": await speed(); case "fetch": await fetch(); default: await phone() }; quit() }
 DispatchQueue.main.asyncAfter(deadline: .now() + 60) { say("60 s are over"); quit() }
 RunLoop.main.run()

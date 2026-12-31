@@ -102,9 +102,9 @@
   // AirDrop into Photos: the Mac names RAWs that arrived (set in patch, below; __lumina.phoneAirdrop calls it),
   // and the id of the shoot of arrivals, while it is the open one (lumina.airdropShoot).
   let phoneAirdropTell = null, phoneAirdropShoot = null, phoneAirdropSay = null;
-  // Tether iPhone (Debug builds): the Mac's state ({on, device, line, arrived, …}) and the copies it made into the open
-  // shoot's iPhone/ folder (a listing that joins the shoot). Set in patch, below; __lumina.phoneTether* call them.
-  let phoneTetherSay = null, phoneTetherJoin = null;
+  // The iPhone on the cable (Debug builds): its quiet line in the key bar, and the photos taken just now that the Mac copied into
+  // the open shoot's iPhone/ folder (a listing that joins the shoot). Set in patch, below.
+  let phoneSay = null, phoneJoin = null;
   // realInfo arrives when the read ends. Until then the folder name is on the read itself, so a
   // photo opened in Edit mid-read still has a path the canvas can find.
   const shootName = l => (l && l.state.realInfo && l.state.realInfo.name) || (reading && reading.name) || '';
@@ -409,7 +409,7 @@
   const farAsk = (f, args) => native(f.op, args);
   // A state from the Mac. A long library comes in parts, the newest first: what grew is read on from where it was, no more than
   // once in 1.5 s; anything else that changed (marks, another phone) is read afresh.
-  const farSay = (f, st) => { if (!st || typeof st !== 'object' || Array.isArray(st)) return st; const was = f.st; f.st = st; const marks = !was || was.link !== st.link || was.matching !== st.matching || !!was.reading !== !!st.reading || JSON.stringify(was.counts) !== JSON.stringify(st.counts), more = !!was && was.n !== st.n;
+  const farSay = (f, st) => { if (!st || typeof st !== 'object' || Array.isArray(st)) return st; const was = f.st; f.st = st; if (f.id === 'cable:' && phoneSay) phoneSay(st); const marks = !was || was.link !== st.link || was.matching !== st.matching || !!was.reading !== !!st.reading || JSON.stringify(was.counts) !== JSON.stringify(st.counts), more = !!was && was.n !== st.n;
     if (marks || more) { f.grown = !marks && !!st.reading && st.n > was.n && (f.grown || !!f.list); f.list = null; }
     const I = window.LuminaImport, on = I && I.on && I.far; if (on) { clearTimeout(f.t); if (was && !st.copying && (marks || more)) { I.far(); f.t = setTimeout(() => { if (I.on) I.far(f.id); }, f.grown ? 1500 : 0); } else I.far(); } return st; };
   const farDay = ms => { if (ms == null) return 'No date'; const d = new Date(ms), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
@@ -425,7 +425,7 @@
   let farShelf = null; const farMatch = r => { const k = ((r && r.sources) || []).map(s => s.id).sort().join('\n'), was = farShelf; farShelf = k; if (was != null && was !== k && far.sources().some(s => s.shown)) farAsk(FAR[0], { act: 'match' }).then(st => farSay(FAR[0], st), () => {}); };
   const far = {
     sources: () => FAR.filter(f => f.st).map(f => { const s = f.st, ph = f.id === 'cable:', c = s.counts || {}; return ph
-      ? { id: f.id, far: true, kind: 'phone', name: s.name || 'iPhone', ask: !!s.ask, shown: !s.ask && !!s.link && s.link !== 'none', there: s.link === 'ready', link: s.link, why: s.why || '', photos: s.photos || 0, clips: s.clips || 0, new: c.new || 0, matching: !!s.matching, icloud: !!s.icloud, copying: s.copying || null }
+      ? { id: f.id, far: true, kind: 'phone', name: s.name || 'iPhone', ask: !!s.ask, shown: !s.ask && !!s.link && s.link !== 'none', there: s.link === 'ready', link: s.link, why: s.why || '', photos: s.photos || 0, clips: s.clips || 0, new: s.matching && !(c.here || c.better || c.cloud || c.maybe) ? 0 : c.new || 0, arrived: s.arrived || 0, coming: s.coming || 0, needs: !!s.needs, matching: !!s.matching, icloud: !!s.icloud, copying: s.copying || null }
       : { id: f.id, far: true, kind: 'photos', name: 'Photos', ask: s.access === 'ask', no: s.access === 'no', shown: s.access === 'yes', there: s.access === 'yes' && !(s.reading && !s.n), link: s.reading && !s.n ? 'reading' : 'ready', why: '', photos: s.photos || 0, clips: s.clips || 0, new: 0, matching: !!s.matching, copying: s.copying || null }; }),
     connect: id => { const f = farBy(id); return farAsk(f, { act: 'allow' }).then(st => farSay(f, st)); },
     forget: id => { const f = farBy(id); return farAsk(f, { act: 'forget' }).then(st => farSay(f, st)); },
@@ -1448,7 +1448,7 @@ ${GLOSS}`;
       const rel = f.rel, name = rel.split('/').pop();
       const head = new Uint8Array(await (await get(media('head', { p: rel }))).arrayBuffer());
       // A HEIC comes from the Mac as a JPEG with its EXIF (SetsIngest.heic), so it reads as one.
-      // A JPEG (Tether iPhone's copies; the Mac lists them only in a Debug build): its Exif block read as the page's
+      // A JPEG (copies off the iPhone; the Mac lists them only in a Debug build): its Exif block read as the page's
       // readOne reads one, and the whole file is its preview.
       const isJ = /\.(jpe?g|heic|heif|hif)$/i.test(name), tf = isJ ? LuminaCore.jpegTiff(head) : null;
       const m = isJ ? Object.assign((tf && LuminaCore.parseHead(tf, f.size)) || {}, { previews: [[0, f.size]] }) : LuminaCore.parseHead(head, f.size); if (!m) throw new Error('unreadable');
@@ -1794,33 +1794,19 @@ ${GLOSS}`;
       native('phoneAirdrop', { on: null }).then(adState, () => {});
     }
 
-    // Tether iPhone (Debug builds; the Mac's half is SetsBridge `phoneTether`, PhoneTether, PhoneTetherDevice). The switch
-    // on the Phone photos page turns it on; an iPhone on the USB cable then has each new shot copied (verified) into the
-    // open shoot's iPhone/ folder, and the copies join the shoot as a folder added to it does. A Release build has no
-    // such op: the switch stays hidden (lumina.tether undefined).
+    // Photos taken on the iPhone while it is on the cable (Debug builds; PhoneBrowseHost): the Mac copies each into the open shoot's
+    // iPhone/ folder, and the copies join the shoot as a folder added to it does.
     if (!cfg.parity) {
-      const tState = st => {
-        if (!st || typeof st !== 'object') return st;
-        logic.setState({ tether: { on: !!st.on, device: st.device || null, ready: !!st.ready, needs: !!st.needs, line: String(st.line || ''), arrived: +st.arrived || 0, waiting: +st.waiting || 0, failed: +st.failed || 0, why: st.why || '', lastSec: st.lastSec == null ? null : +st.lastSec } });
-        if (tQueue.length) tJoin(null);
-        return st;
+      const Q = []; let again = 0, joining = false;
+      phoneSay = st => { const line = String(st.line || ''); if (line !== (logic.state.phoneLine || '')) logic.setState({ phoneLine: line }); };
+      phoneJoin = async L => {
+        if (L) Q.push(L);
+        if (joining || !Q.length || !joinSource || !lastL) return;
+        if (reading) { clearTimeout(again); again = setTimeout(phoneJoin, 400); return; }   // after the read
+        if (!(logic.real && logic.real.length)) return;
+        joining = true;
+        try { while (Q.length) { const all = Q.splice(0), last = all[all.length - 1]; await joinSource(Object.assign({}, last, { files: [].concat(...all.filter(x => x.name === last.name).map(x => x.files || [])), source: 'iPhone' })); } } finally { joining = false; }
       };
-      const tQueue = [];
-      const tJoin = async L => {
-        if (L) tQueue.push(L);
-        if (reading || !joinSource || !lastL || !(logic.real && logic.real.length)) return;   // after the read: the Mac sends again on shootOpened
-        while (tQueue.length) {
-          const all = tQueue.splice(0), files = [].concat(...all.map(x => x.files || []));
-          await joinSource(Object.assign({}, all[all.length - 1], { files, source: 'iPhone' }));
-        }
-      };
-      phoneTetherSay = tState; phoneTetherJoin = tJoin;
-      native('phoneTether', { on: null }).then(st => {
-        if (!st || typeof st !== 'object') return;
-        window.lumina.tether = on => native('phoneTether', { on: on == null ? null : !!on }).then(tState);
-        window.lumina.tetherFolder = () => native('phoneTether', { choose: true }).then(tState);
-        tState(st); logic.forceUpdate();
-      }, () => {});
     }
 
     // The iPhone on the cable and Photos, to look through on Import. Asking for the state raises no prompt.
@@ -3224,9 +3210,8 @@ ${GLOSS}`;
     phoneAirdrop(b) { if (phoneAirdropTell) phoneAirdropTell(b); },
     // SetsBridge.phoneAirdropWentAway: the watch stopped by itself ({on: false, why}).
     phoneAirdropState(st) { if (phoneAirdropSay) phoneAirdropSay(st); },
-    // SetsBridge.phoneTetherSay: Tether iPhone's state; phoneTetherPump: copies made, as a listing to join the shoot.
-    phoneTetherState(st) { if (phoneTetherSay) phoneTetherSay(st); },
-    phoneTetherArrived(L) { if (phoneTetherJoin) phoneTetherJoin(L); },
+    // SetsBridge.phoneArrived: photos taken on the iPhone just now, copied, as a listing to join the shoot.
+    phoneArrived(L) { if (phoneJoin) phoneJoin(L); },
     openFolder() { const l = window.__lumina.logic(); if (l) l.openFolder(true); },
     undo() {
       const a = document.activeElement;

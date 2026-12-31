@@ -3,10 +3,9 @@ import ImageIO
 import UniformTypeIdentifiers
 @testable import Lumina
 
-/// Tether iPhone (`PhoneTether`, the decision half; Debug builds): which of the phone's files are taken, each once and
-/// only those added after the tether began, where the copies go (never a card, never with no shoot open), when a
-/// download counts as whole, the page's quiet line; and the read side (`SetsIngest`): JPEGs in the shoot's iPhone/
-/// folder are photos, a JPEG is its own preview from byte 0. The device half (ImageCaptureCore) needs a phone.
+/// New shots off the iPhone on the cable (`PhoneTether`, the decision half; Debug builds): which files come by themselves, each
+/// once, where the copies go (never a card), the page's quiet line; and the read side (`SetsIngest`): JPEGs in the shoot's
+/// iPhone/ folder are photos, a JPEG is its own preview from byte 0. `PhoneBrowseTests` has the copying, on a fake phone.
 final class PhoneTetherTests: XCTestCase {
     private var tmp: URL!
     override func setUpWithError() throws {
@@ -23,11 +22,11 @@ final class PhoneTetherTests: XCTestCase {
         return out as Data
     }
 
-    func testOnlyJpegAndDngAreTakenAndOnlyFromAPhone() {
+    func testPhotosComeByThemselvesClipsDoNotAndOnlyFromAPhone() {
         XCTAssertTrue(PhoneTether.isName("IMG_0001.JPG"))
         XCTAssertTrue(PhoneTether.isName("IMG_0002.jpeg"))
         XCTAssertTrue(PhoneTether.isName("IMG_0003.DNG"))
-        XCTAssertFalse(PhoneTether.isName("IMG_0004.HEIC"), "HEIC stays on the phone (the converted presentation offers its JPEG)")
+        XCTAssertTrue(PhoneTether.isName("IMG_0004.HEIC"))
         XCTAssertFalse(PhoneTether.isName("IMG_0005.MOV"))
         XCTAssertFalse(PhoneTether.isName(".IMG_0006.JPG"))
         XCTAssertFalse(PhoneTether.isName("DCIM/IMG_0007.JPG"))
@@ -67,9 +66,9 @@ final class PhoneTetherTests: XCTestCase {
         var t = PhoneTether()
         let a = PhoneTether.Item(key: "a", name: "IMG_1.JPG", size: 10, shot: Date(timeIntervalSince1970: 100))
         let b = PhoneTether.Item(key: "b", name: "IMG_2.DNG", size: 20, shot: nil)
-        let h = PhoneTether.Item(key: "h", name: "IMG_3.HEIC", size: 30, shot: nil)
+        let h = PhoneTether.Item(key: "h", name: "IMG_3.MOV", size: 30, shot: nil)
         t.added([a, b, h, a])
-        XCTAssertEqual(t.queued.map(\.key), ["a", "b"], "the HEIC is left, a file offered twice is queued once")
+        XCTAssertEqual(t.queued.map(\.key), ["a", "b"], "the clip is left, a file offered twice is queued once")
         XCTAssertEqual(t.next()?.key, "a")
         t.added([a])
         XCTAssertEqual(t.queued.map(\.key), ["b"], "a file already taken is not taken again")
@@ -82,21 +81,8 @@ final class PhoneTetherTests: XCTestCase {
         t.failed(b)
         XCTAssertEqual(t.lastSeconds, 2.5)
         XCTAssertEqual(t.medianSeconds, 2.5)
-        XCTAssertEqual(t.line(device: "iPhone"), "iPhone · 1 arrived · 1 failed")
-        XCTAssertEqual(t.line(device: nil), "Plug in the iPhone and unlock it")
-    }
-
-    func testADownloadIsWholeWhenItHasThePhonesSizeAndItsKindsHeader() throws {
-        let j = tmp.appendingPathComponent("a.JPG"), d = tmp.appendingPathComponent("b.DNG"), bad = tmp.appendingPathComponent("c.JPG")
-        let jd = jpeg(16, 8)
-        try jd.write(to: j)
-        try Data([0x49, 0x49, 0x2A, 0x00, 1, 2, 3, 4]).write(to: d)
-        try Data([0x00, 0x00, 0x00, 0x00]).write(to: bad)
-        XCTAssertTrue(PhoneTether.whole(j, size: Int64(jd.count)))
-        XCTAssertFalse(PhoneTether.whole(j, size: Int64(jd.count) + 1), "a short download is not whole")
-        XCTAssertTrue(PhoneTether.whole(d, size: 8))
-        XCTAssertFalse(PhoneTether.whole(bad, size: 4), "not a JPEG")
-        XCTAssertFalse(PhoneTether.whole(tmp.appendingPathComponent("gone.JPG"), size: 4))
+        XCTAssertEqual(t.line, "iPhone · 1 arrived · 1 failed")
+        XCTAssertEqual(PhoneTether().line, "", "nothing to say yet")
     }
 
     func testJpegsInTheShootsIPhoneFolderArePhotosAndAJpegIsItsOwnPreview() throws {

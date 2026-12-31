@@ -13,7 +13,7 @@ const PHONE = () => [...Array.from({ length: 9 }, (_, i) => item(i, 0)), ...Arra
 const MAC = () => Array.from({ length: 12 }, (_, i) => item(i, 3 + (i >> 2), { id: 'm' + i, name: `MAC_${i}.ARW`, cloud: i === 0 }));
 const M = {}, was = bridge.handle.bind(bridge);
 const push = (who, st) => L(([w, s]) => { __lumina[w === 'phone' ? 'phoneBrowseState' : 'macPhotosState'](s); }, [who, st]).catch(() => {});
-const phoneSt = () => { const I = M.link === 'ready' ? M.items : [], c = {}; I.forEach(x => { c[x.state] = (c[x.state] || 0) + 1; }); return { ask: !M.asked, link: M.asked ? M.link : 'none', name: M.link === 'none' ? null : 'Ani’s iPhone', allowed: M.asked, n: I.length, photos: I.filter(x => x.kind === 'photo').length, clips: I.filter(x => x.kind === 'clip').length, other: 0, counts: c, matching: false, icloud: false, tether: false, why: M.why || null, copying: M.copying || null }; };
+const phoneSt = () => { const I = M.link === 'ready' ? M.items : [], c = {}; I.forEach(x => { c[x.state] = (c[x.state] || 0) + 1; }); return { ask: !M.asked, link: M.asked ? M.link : 'none', name: M.link === 'none' ? null : 'Ani’s iPhone', allowed: M.asked, n: I.length, photos: I.filter(x => x.kind === 'photo').length, clips: I.filter(x => x.kind === 'clip').length, other: 0, counts: c, matching: false, icloud: false, why: M.why || null, arrived: 0, coming: 0, missed: 0, line: '', needs: false, waits: null, ...M.live, copying: M.copying || null }; };
 const macPart = async p => { M.macCopying = p == null ? null : { done: 1, of: 4, failed: 0, part: p }; await push('photos', macSt()); };
 const macSt = () => { const I = M.access === 'yes' ? M.mac : []; return { access: M.access, reading: false, n: I.length, photos: I.length, clips: 0, matching: false, copying: M.macCopying || null }; };
 async function copy(m, all) {
@@ -32,7 +32,7 @@ bridge.handle = async m => {
     case 'list': return { total: all.length, all: all.length, from: m.from, items: all.slice(m.from, m.from + m.n) };
     case 'thumb': return PICS[(+m.id.slice(1) || 0) % 12];
     case 'copy': return copy(m, all);
-    case 'choose': M.chosen = (M.chosen || 0) + 1; if (M.pick) M.needs = false; return true;
+    case 'choose': M.chosen = (M.chosen || 0) + 1; if (M.pick) { M.needs = false; if (M.live) M.live = { ...M.live, needs: false }; } return true;
     case 'cancel': M.stop = true; return true;
     default: return st(); }
 };
@@ -87,4 +87,13 @@ await start({}); { const big = Array.from({ length: 5200 }, (_, i) => item(i, 1 
 await start({ alone: true, asked: true, link: 'ready' }); await wait(400); ok(await sees(row(C)) && !await L(() => document.querySelector('.li-hello').classList.contains('on')), 'the phone alone is enough for a page'); await shot('p8-alone');
 await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter'); await page.waitForFunction(() => LuminaFiles.state().id === 'cable:', null, { timeout: 4000 }).then(() => ok(true, '→ ⏎ opens it by key'), async () => ok(false, '→ ⏎ opens it by key', await F())); await page.keyboard.press('Escape'); await wait(300);
 await page.keyboard.press('ArrowRight'); await page.keyboard.press('Backspace'); await wait(500); ok(M.ops.includes('phone:forget') && !await sees(row(C)), '⌫ forgets the phone');
+// 10. taken while plugged in: the square says what comes, the pictures fly out of it into their day's folder, which has its line
+await start({ asked: true, link: 'ready' }); const dl = () => L(id => document.querySelector(`.li-r[data-id="${id}"] .d`).innerText, C), live = async o => { M.live = o; await push('phone', phoneSt()); await wait(250); };
+ok(await dl() === '' && await text('.li-phone span') === 'AirDrop' && !await L(() => document.querySelector('.li-phone').classList.contains('on')), 'plugged in, nothing taken: the square is quiet, and AirDrop is its own thing', [await dl(), await text('.li-phone')]);
+await live({ coming: 2, needs: true }); ok(await dl() === '2 photos waiting · choose a folder', 'nowhere to copy to: it says so', await dl()); await shot('p9-needs'); M.pick = true; await page.click(row(C)); await wait(700); ok(M.chosen === 1 && (await F()).id === C, 'one click chooses the folder, and shows the phone', [M.chosen, (await F()).id]); await page.keyboard.press('Escape'); await wait(400);
+await live({ coming: 2 }); ok(await dl() === '2 coming', 'on their way', await dl());
+await L(C => { window.__fly = 0; new MutationObserver(() => { const q = document.querySelector(`.li-r[data-id="${C}"]`).getBoundingClientRect(); document.querySelectorAll('.li-p').forEach(e => { const r = e.getBoundingClientRect(), x = r.x + r.width / 2; if (r.y < q.bottom && r.width < 90 && x > q.x && x < q.right) window.__fly++; }); }).observe(document.querySelector('[data-lumina="import"]'), { subtree: true, childList: true, attributes: true }); }, C);
+bridge.cableInto = 'Long'; bridge.on('Long'); await live({ arrived: 2, line: 'iPhone · 2 arrived' }); await L(() => __lumina.shelfChanged()); await go(3); await wait(700); await shot('p10-flying'); await pics(); await wait(600);
+ok(await L(() => window.__fly) > 0, 'the pictures fly out of the iPhone’s square'); ok(await dl() === '2 arrived', 'which counts them', await dl());
+ok(await L(C => { const p = document.querySelector(`.li-lines path.live[data-id="${C}"]`), q = document.querySelector(`.li-r[data-id="${C}"]`).getBoundingClientRect(), h = document.querySelector('[data-lumina="import"]').getBoundingClientRect(), x = p && +/^M([\d.]+)/.exec(p.getAttribute('d'))[1] + h.x; return !!p && x > q.x && x < q.right; }, C), 'and its line starts at it'); await shot('p11-arrived');
 await done();

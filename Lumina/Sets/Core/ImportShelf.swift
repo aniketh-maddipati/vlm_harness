@@ -132,7 +132,7 @@ final class ImportShelf {
     }
     private func unwatch(_ id: String) { watches.removeValue(forKey: id)?.stop(); stale.remove(id) }
 
-    /// The folder an iPhone on the cable is filling now (Debug builds: Tether iPhone).
+    /// The folder an iPhone on the cable is filling now (Debug builds).
     var tether: String?
 
     /// A source on this disk is on the page already.

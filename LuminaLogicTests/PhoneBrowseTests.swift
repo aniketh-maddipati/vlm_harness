@@ -388,34 +388,113 @@ final class PhoneBrowseTests: XCTestCase {
         XCTAssertNil(MacFolderShots.when("0000:00:00 00:00:00", sub: nil, offset: nil).0)
     }
 
-    // MARK: Taking turns with Tether iPhone (tried in the app 2026-12-31)
+    // MARK: Photos taken while the phone is plugged in
 
-    func testThePageIsToldWhenTetherGoesOnAndOff() async throws {
-        let phone = FakePhone(), b = bridge(phone)
-        var on = true, said: [[String: Any]] = []
-        b.phoneBrowse.places.tethering = { on }
-        b.phoneBrowse.places.say = { if $0 == "phone" { said.append($1) } }
-        b.phoneBrowse.tetherChanged()
-        XCTAssertEqual(said.last?["tether"] as? Bool, true)
-        XCTAssertEqual(said.last?["ask"] as? Bool, false)
-        on = false
-        b.phoneBrowse.tetherChanged()
-        XCTAssertEqual(said.last?["ask"] as? Bool, true, "the iPhone is offered again without a reload")
-        XCTAssertEqual(phone.looks, 0, "nothing looks for a phone before the first yes")
+    /// A bridge with the phone let in and its first list known; `shoot` answers where new shots go.
+    private func plugged(_ p: FakePhone, live: @escaping () -> PhoneTether.Destination) async throws -> (SetsBridge, () -> [[URL]]) {
+        final class Box { var got: [[URL]] = [] }
+        let b = bridge(p), box = Box()
+        b.phoneBrowse.places.live = { _ in live() }
+        b.phoneBrowse.places.arrived = { box.got.append($0) }
+        _ = await call(b, "phoneBrowse", ["act": "allow"])
+        try await settled(b)
+        return (b, { box.got })
+    }
+    private func state(_ b: SetsBridge, _ what: String, until ok: ([String: Any]) -> Bool) async throws -> [String: Any] {
+        for _ in 0 ..< 250 { let s = b.phoneBrowse.phoneState(); if ok(s) { return s }; try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTFail("never: \(what), \(b.phoneBrowse.phoneState())")
+        return [:]
+    }
+    private var now: Double { Date().timeIntervalSince1970.rounded() }
+    private var shoot: URL { root.appendingPathComponent("Wedding/iPhone", isDirectory: true) }
+    private func files(_ d: URL) -> [String] { ((try? fm.contentsOfDirectory(atPath: d.path)) ?? []).sorted() }
+
+    func testAPhotoTakenWhilePluggedInComesByItselfAndNothingElseDoes() async throws {
+        let p = FakePhone(), shoot = self.shoot
+        _ = p.add("IMG_0001.JPG", jpeg(0.1), at: now)                                        // there when it was plugged in, however new
+        let (b, came) = try await plugged(p) { .folder(shoot) }
+        let a = p.add("IMG_0002.JPG", jpeg(0.2), at: now), h = p.add("IMG_0003.HEIC", Data([0, 0, 0, 24] + Array("ftypheic".utf8) + Array(repeating: 7, count: 50)), at: now + 1)
+        _ = p.add("IMG_0003.MOV", Data(count: 90), at: now + 1)                              // its Live movie
+        _ = p.add("IMG_0004.MOV", Data(count: 91), at: now + 2)                              // a clip
+        _ = p.add("IMG_0005.JPG", jpeg(0.5), at: now - 40 * 86_400)                          // sent to the phone, or back from iCloud
+        p.onChange?()
+        let s = try await state(b, "two came") { $0["arrived"] as? Int == 2 && $0["coming"] as? Int == 0 }
+        XCTAssertEqual(files(shoot), ["IMG_0002.JPG", "IMG_0003.HEIC"])
+        XCTAssertEqual(p.downloads, [a, h], "each once, in the order they were taken")
+        XCTAssertEqual(s["line"] as? String, "iPhone · 2 arrived")
+        XCTAssertEqual(came().flatMap { $0 }.map(\.lastPathComponent), ["IMG_0002.JPG", "IMG_0003.HEIC"])
+        p.link = .locked; p.files = []; p.onChange?()                                        // locked, one more taken, opened again: the whole list comes anew
+        let list = ["IMG_0001.JPG": 0.1, "IMG_0002.JPG": 0.2, "IMG_0006.JPG": 0.6].sorted { $0.key < $1.key }
+        for (n, g) in list { _ = p.add(n, jpeg(g), at: now) }
+        p.link = .ready; p.onChange?()
+        _ = try await state(b, "the one taken meanwhile") { $0["arrived"] as? Int == 3 && $0["coming"] as? Int == 0 }
+        XCTAssertEqual(files(shoot), ["IMG_0002.JPG", "IMG_0003.HEIC", "IMG_0006.JPG"])
+        XCTAssertFalse(fm.fileExists(atPath: support.appendingPathComponent("pick/phone-staging/live").path))
     }
 
-    func testAPhoneLetInBeforeComesBackWhenTetherLetsGo() async throws {
-        let phone = FakePhone(), b = bridge(phone)
-        var on = false
-        b.phoneBrowse.places.tethering = { on }
-        _ = await call(b, "phoneBrowse", ["act": "allow"])
-        XCTAssertEqual(phone.link, .ready)
-        b.phoneBrowse.stop(); on = true
-        b.phoneBrowse.tetherChanged()
-        XCTAssertEqual(phone.link, .none)
-        on = false
-        b.phoneBrowse.tetherChanged()
-        XCTAssertEqual(phone.link, .ready)
+    func testNewShotsWaitForAFolderAndNeverGoToACard() async throws {
+        let p = FakePhone(), shoot = self.shoot
+        let none = PhoneTether.destination(shoot: nil, onCard: false), card = PhoneTether.destination(shoot: shoot, onCard: true)
+        var to = none
+        let (b, _) = try await plugged(p) { to }
+        b.phoneBrowse.places.destination = { _ in none }
+        _ = p.add("IMG_0002.JPG", jpeg(0.2), at: now); p.onChange?()
+        var s = try await state(b, "asks for a folder") { $0["needs"] as? Bool == true }
+        XCTAssertEqual(s["coming"] as? Int, 1)
+        XCTAssertEqual(s["line"] as? String, "iPhone · 0 arrived · 1 waiting")
+        to = card
+        b.phoneBrowse.pump()
+        s = try await state(b, "a card") { ($0["waits"] as? String)?.contains("card") == true }
+        XCTAssertEqual(s["needs"] as? Bool, false, "a folder would not help: the open shoot is on the card")
+        XCTAssertEqual(p.downloads, [])
+        to = .folder(shoot)
+        b.phoneBrowse.pump()                                                                 // another shoot was opened
+        _ = try await state(b, "came") { $0["arrived"] as? Int == 1 }
+        XCTAssertEqual(files(shoot), ["IMG_0002.JPG"])
+    }
+
+    func testChosenFilesAndNewShotsTakeTurnsAndEscLosesNoShot() async throws {
+        let p = FakePhone(), shoot = self.shoot
+        let old = p.add("IMG_0001.JPG", jpeg(0.1), at: 1_797_289_200), old2 = p.add("IMG_0002.JPG", jpeg(0.2), at: 1_797_289_300)
+        let (b, _) = try await plugged(p) { .folder(shoot) }
+        var new = ""
+        p.onDownload = { [weak p, unowned self] in
+            guard let p, new.isEmpty else { return }
+            new = p.add("IMG_0009.JPG", self.jpeg(0.9), at: self.now); p.onChange?()         // taken while the first chosen one is copied
+            XCTAssertEqual(p.downloads.count, 1)
+            Task { _ = await self.call(b, "phoneBrowse", ["act": "cancel"]) }                // and esc at once
+        }
+        _ = await call(b, "phoneBrowse", ["act": "copy", "ids": [old, old2]])
+        _ = try await state(b, "the new one, after") { $0["arrived"] as? Int == 1 && $0["coming"] as? Int == 0 }
+        XCTAssertEqual(p.downloads.last, new)
+        XCTAssertEqual(files(shoot), ["IMG_0009.JPG"], "chosen files go to their day, not into the shoot")
+        XCTAssertEqual(b.phoneBrowse.phoneState()["missed"] as? Int, 0)
+    }
+
+    func testUnpluggedHalfWayNothingIsHalfThereAndTheNextTimeItIsOnlyListed() async throws {
+        let p = FakePhone(), shoot = self.shoot
+        let (b, _) = try await plugged(p) { .folder(shoot) }
+        p.onDownload = { [weak p] in guard let p else { return }; p.bytes = [:]; p.link = .none; p.onChange?() }
+        _ = p.add("IMG_0002.JPG", jpeg(0.2), at: now); _ = p.add("IMG_0003.JPG", jpeg(0.3), at: now); p.onChange?()
+        var s = try await state(b, "gone") { $0["coming"] as? Int == 0 }
+        XCTAssertEqual([s["arrived"] as? Int, s["missed"] as? Int], [0, 0])
+        XCTAssertEqual(files(shoot), [])
+        p.onDownload = nil; p.link = .seen; p.onChange?()                                    // plugged in again: opens by itself
+        s = try await state(b, "back") { $0["link"] as? String == "ready" }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(s["n"] as? Int, 2, "still on the phone, there to be chosen")
+        XCTAssertEqual(p.downloads.count, 1)
+    }
+
+    func testAShotThatDoesNotMatchThePhoneIsCountedNotKept() async throws {
+        let p = FakePhone(), shoot = self.shoot
+        let (b, came) = try await plugged(p) { .folder(shoot) }
+        let bad = p.add("IMG_0002.JPG", jpeg(0.2), at: now); p.digests[bad] = "not these bytes"
+        _ = p.add("IMG_0003.JPG", jpeg(0.3), at: now + 1); p.onChange?()
+        let s = try await state(b, "one of two") { $0["missed"] as? Int == 1 && $0["arrived"] as? Int == 1 && $0["coming"] as? Int == 0 }
+        XCTAssertEqual(files(shoot), ["IMG_0003.JPG"])
+        XCTAssertEqual(came().count, 1)
+        XCTAssertEqual(s["line"] as? String, "iPhone · 1 arrived · 1 failed")
     }
 
     func testMenuKeysStayInAnOpenFolderPicker() {

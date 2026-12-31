@@ -15,7 +15,10 @@ final class PhoneBrowseHost {
         var shelve: (URL) -> String? = { _ in nil }
         /// Import's folders on this Mac, cards left out.
         var folders: () -> [(id: String, url: URL)] = { [] }
-        var tethering: () -> Bool = { false }
+        /// Where a photo taken just now goes: the open shoot, else its day's folder.
+        var live: (Date?) -> PhoneTether.Destination = { _ in .wait("") }
+        /// Photos taken just now were copied, together.
+        var arrived: ([URL]) -> Void = { _ in }
         /// The page is told: `phone` or `photos` changed.
         var say: (String, [String: Any]) -> Void = { _, _ in }
     }
@@ -42,13 +45,11 @@ final class PhoneBrowseHost {
     func phoneOp(_ body: [String: Any]) async -> Any {
         switch body["act"] as? String {
         case nil, "state":
-            if places.tethering() { return phoneState() }
             // With a phone on the cable, looking is what makes macOS ask ("access files on a removable volume", measured
             // 2026-12-30). So before the first yes nothing looks, and the prompt comes with the click on `allow`.
             if !gate.phones.isEmpty { look() }
             autoOpen()
         case "allow":
-            if places.tethering() { return phoneState() }
             letting = true
             look()
             letIn()
@@ -56,7 +57,7 @@ final class PhoneBrowseHost {
             if let id = phone.id { gate.forget(id) }
             stop()
         case "off": stop()
-        case "choose": await places.choose()
+        case "choose": await places.choose(); pump()
         case "match": rematch()
         case "list": return page(body, phoneRows())
         case "thumb":
@@ -64,18 +65,7 @@ final class PhoneBrowseHost {
             return await thumb("phone|" + id, body) { px in await self.phone.thumb(id, px: px) }
         case "copy":
             let want = ids(body), some = items.filter { want.contains($0.file.key) }
-            return await copy("phone", some.map { i in
-                Job(id: i.file.key, name: i.file.name, bytes: i.file.bytes, at: i.file.at) { [phone] to in
-                    let got = await phone.download(i.file.key, into: to.deletingLastPathComponent(), as: to.lastPathComponent)
-                    guard let file = got.0 else { return .no(got.1 ?? "the download failed") }
-                    let bytes = i.file.bytes
-                    guard await Task.detached(operation: { PhoneBrowse.whole(file, bytes: bytes) }).value else { return .no("the download is not whole") }
-                    // The bytes on the phone, read a second time, against the file that came.
-                    guard let there = await phone.digest(i.file.key) else { return .no("could not be checked against the phone") }
-                    guard there == (await Self.digest(file)) else { return .no("the copy does not match the phone") }
-                    return .ok(file)
-                }
-            })
+            return await copy("phone", some.map { job($0.file.key, $0.file.name, $0.file.bytes, $0.file.at) })
         case "cancel": cancelled.insert("phone"); phone.cancel()
         default: return NSNull()
         }
@@ -89,13 +79,76 @@ final class PhoneBrowseHost {
         gate.letIn(id, name: phone.name ?? "iPhone")
         phone.open()
     }
-    /// Tether iPhone and this never hold the phone at once: it wants the phone's JPEGs, this its originals.
-    func stop() { looking = false; letting = false; cancelled.insert("phone"); phone.stop(); items = []; other = 0; rematch() }
+    func stop() { looking = false; letting = false; cancelled.insert("phone"); phone.stop(); items = []; other = 0; watch(); rematch() }
 
-    /// Tether iPhone went on or off: the page is told, so Import offers the iPhone again (or shows it, when it was let in before).
-    func tetherChanged() {
-        if !places.tethering(), !gate.phones.isEmpty { look(); autoOpen() }
-        places.say("phone", phoneState())
+    private func job(_ key: String, _ name: String, _ bytes: Int64, _ at: Date?) -> Job {
+        Job(id: key, name: name, bytes: bytes, at: at) { [phone] to in
+            let got = await phone.download(key, into: to.deletingLastPathComponent(), as: to.lastPathComponent)
+            guard let file = got.0 else { return .no(got.1 ?? "the download failed") }
+            guard await Task.detached(operation: { PhoneBrowse.whole(file, bytes: bytes) }).value else { return .no("the download is not whole") }
+            // The bytes on the phone, read a second time, against the file that came.
+            guard let there = await phone.digest(key) else { return .no("could not be checked against the phone") }
+            guard there == (await Self.digest(file)) else { return .no("the copy does not match the phone") }
+            return .ok(file)
+        }
+    }
+
+    // MARK: New shots, by themselves
+
+    private var fresh = PhoneTether()
+    /// What was on the phone when it was plugged in, and all seen since: folder and name. nil: no phone.
+    private var known: Set<String>?, since = Date()
+    private var arriving: Task<Void, Never>?
+    /// Why new shots stay on the phone for now.
+    private var waits: String?
+
+    /// A photo that is on the phone now and was not when it was plugged in is copied. One that turns up with an old date (sent to
+    /// the phone, or back from iCloud) was not taken now: it is only listed.
+    private func watch() {
+        if phone.link == .none { known = nil; waits = nil; fresh.unplugged(); return }
+        guard phone.link == .ready else { return }              // locked and opened again: what was taken meanwhile still counts
+        func name(_ i: PhoneBrowse.Item) -> String { i.file.folder + "/" + i.file.name }
+        guard let was = known else { known = Set(items.map(name)); since = Date(); return }
+        known = was.union(items.map(name))
+        let new = items.filter { !was.contains(name($0)) && !$0.clip && ($0.file.at ?? .distantPast) > since.addingTimeInterval(-86_400) }
+        guard !new.isEmpty else { return }
+        fresh.added(new.reversed().map { .init(key: $0.file.key, name: $0.file.name, size: $0.file.bytes, shot: $0.file.at) })
+        pump()
+    }
+
+    /// Copies what is new, one at a time, never while chosen files are being copied. Also after a shoot was opened or a folder chosen.
+    func pump() {
+        guard arriving == nil, copying["phone"] == nil, phone.link == .ready, !fresh.queued.isEmpty else { return }
+        cancelled.remove("phone"); waits = nil
+        arriving = Task {
+            var made: [URL] = [], held = false
+            let own = staging.appendingPathComponent("live", isDirectory: true)
+            while !held, copying["phone"] == nil, let it = fresh.next() {
+                guard case .folder(let dest) = places.live(it.shot) else {
+                    if case .wait(let why) = places.live(it.shot) { waits = why }
+                    fresh.putBack(it); held = true; break
+                }
+                switch await bring(job(it.key, it.name, it.size, it.shot), to: dest, by: own) {
+                case .ok(let u, _):
+                    fresh.landed(it, at: Date())
+                    if !made.contains(u) { made.append(u) }
+                case .no(let why):
+                    if phone.link == .none { break }             // unplugged: still on the phone, there to be chosen next time
+                    if cancelled.contains("phone") { fresh.putBack(it); held = true } else { fresh.failed(it) }
+                    LuminaLog.app.notice("phone: a new shot did not come: \(why, privacy: .public)")
+                }
+                places.say("phone", phoneState())
+            }
+            try? FileManager.default.removeItem(at: own)
+            arriving = nil
+            if !made.isEmpty {
+                LuminaLog.app.notice("phone: \(made.count, privacy: .public) new came, shutter to Mac \(self.fresh.lastSeconds ?? -1, privacy: .public) s")
+                places.arrived(made)
+                rematch()
+            }
+            places.say("phone", phoneState())
+            if !held { pump() }
+        }
     }
 
     private func autoOpen() { if phone.link == .seen, let id = phone.id, gate.has(id) { phone.open() } }
@@ -105,16 +158,19 @@ final class PhoneBrowseHost {
         autoOpen()
         let next = phone.link == .ready ? PhoneBrowse.items(phone.files) : (items: [], other: 0)
         if next.items != items { items = next.items; other = next.other; rematch() }
+        watch()
         places.say("phone", phoneState())
     }
 
     func phoneState() -> [String: Any] {
         var counts: [String: Int] = [:]
         for i in items { counts[marks["phone|" + i.file.key]?.state ?? "new", default: 0] += 1 }
-        let on = looking && !places.tethering()
-        return ["link": on ? phone.link.rawValue : "none", "name": phone.name ?? NSNull(), "allowed": phone.id.map(gate.has) ?? false, "n": items.count,
+        var needs = false
+        if let waits, case .wait(let why) = places.destination(nil) { needs = why == waits }
+        return ["link": looking ? phone.link.rawValue : "none", "name": phone.name ?? NSNull(), "allowed": phone.id.map(gate.has) ?? false, "n": items.count,
                 "photos": items.filter { !$0.clip }.count, "clips": items.filter(\.clip).count, "other": other, "counts": counts, "matching": matching || libraryReading, "icloud": phone.icloud,
-                "ask": !looking && !places.tethering(), "tether": places.tethering(), "why": (places.tethering() ? "Tether iPhone is on." : phone.why) ?? NSNull(), "copying": copying["phone"] ?? NSNull()]
+                "ask": !looking, "why": phone.why ?? NSNull(), "arrived": fresh.arrived.count, "coming": fresh.queued.count + (arriving == nil ? 0 : 1), "missed": fresh.failed.count,
+                "line": fresh.line, "waits": waits ?? NSNull(), "needs": needs, "copying": copying["phone"] ?? NSNull()]
     }
 
     // MARK: Photos
@@ -222,6 +278,7 @@ final class PhoneBrowseHost {
     // MARK: Copies
 
     private enum Got { case ok(URL), no(String) }
+    private enum Brought { case ok(URL, had: Bool), no(String) }
     private struct Job { var id: String; var name: String; var bytes: Int64; var at: Date?; var fetch: (URL) async -> Got }
     private var copying: [String: [String: Any]] = [:]
     private var cancelled: Set<String> = []
@@ -245,36 +302,19 @@ final class PhoneBrowseHost {
         copying[who] = ["done": 0, "of": jobs.count]
         cancelled.remove(who)
         say()
+        if who == "phone" { await arriving?.value }              // the new shot in hand comes first
         var copied: [[String: Any]] = [], failed: [[String: Any]] = []
         let own = staging.appendingPathComponent(who, isDirectory: true)
         try? FileManager.default.removeItem(at: own)
-        try? FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
         for (n, j) in jobs.enumerated() {
             if cancelled.contains(who) { break }
             func no(_ why: String) { failed.append(["id": j.id, "name": j.name, "why": why]) }
-            guard PhoneBrowse.isName(j.name) || OverlapRule.ext(j.name) == "arw" else { no("not a photo or a clip Lumina opens"); continue }
             guard case .folder(let dest) = places.destination(j.at) else { no("the folder is gone"); continue }
-            if Self.full(own, needs: j.bytes) || Self.full(dest, needs: j.bytes) { no("disk full"); continue }
-            let tmp = own.appendingPathComponent(UUID().uuidString + "." + OverlapRule.ext(j.name)), target = dest.appendingPathComponent(j.name)
-            switch await j.fetch(tmp) {
+            switch await bring(j, to: dest, by: own) {
+            case .ok(let u, let had):
+                copied.append(["id": j.id, "name": u.lastPathComponent, "rel": dest.lastPathComponent + "/" + u.lastPathComponent, "folder": places.shelve(dest.deletingLastPathComponent()) ?? NSNull(), "had": had])
             case .no(let why): no(cancelled.contains(who) ? "stopped" : why)
-            case .ok(let staged):
-                let r: Result<(URL, Bool), Error> = await Task.detached(priority: .userInitiated) {
-                    do {
-                        switch try SetsFileOps.copyVerified(staged, to: target) {
-                        case .copied(let u), .renamed(let u): return .success((u, false))
-                        case .alreadyThere(let u): return .success((u, true))
-                        }
-                    } catch { return .failure(error) }
-                }.value
-                switch r {
-                case .success(let (u, had)):
-                    let folder = dest.deletingLastPathComponent()
-                    copied.append(["id": j.id, "name": u.lastPathComponent, "rel": dest.lastPathComponent + "/" + u.lastPathComponent, "folder": places.shelve(folder) ?? NSNull(), "had": had])
-                case .failure(let e): no(SetsFileOps.reason(e))
-                }
             }
-            try? FileManager.default.removeItem(at: tmp)
             copying[who] = ["done": n + 1, "of": jobs.count, "failed": failed.count]
             say()
         }
@@ -284,7 +324,29 @@ final class PhoneBrowseHost {
         LuminaLog.app.notice("\(who, privacy: .public): \(copied.count, privacy: .public) copied, \(failed.count, privacy: .public) failed")
         if !copied.isEmpty { rematch() }
         say()
+        if who == "phone" { pump() }
         return ["copied": copied, "failed": failed, "stopped": stopped]
+    }
+
+    /// One file, by way of the staging folder `own`, into `dest`.
+    private func bring(_ j: Job, to dest: URL, by own: URL) async -> Brought {
+        guard PhoneBrowse.isName(j.name) || OverlapRule.ext(j.name) == "arw" else { return .no("not a photo or a clip Lumina opens") }
+        if Self.full(own, needs: j.bytes) || Self.full(dest, needs: j.bytes) { return .no("disk full") }
+        try? FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+        let tmp = own.appendingPathComponent(UUID().uuidString + "." + OverlapRule.ext(j.name)), target = dest.appendingPathComponent(j.name)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        switch await j.fetch(tmp) {
+        case .no(let why): return .no(why)
+        case .ok(let staged):
+            return await Task.detached(priority: .userInitiated) {
+                do {
+                    switch try SetsFileOps.copyVerified(staged, to: target) {
+                    case .copied(let u), .renamed(let u): return .ok(u, had: false)
+                    case .alreadyThere(let u): return .ok(u, had: true)
+                    }
+                } catch { return .no(SetsFileOps.reason(error)) }
+            }.value
+        }
     }
 
     /// Whether the disk `dir` is on (or will be made on) has no room for a file and a little more.

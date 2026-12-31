@@ -2,7 +2,7 @@
 import Foundation
 import ImageCaptureCore
 
-/// The one search for phones on the USB cable, shared by Tether iPhone and Import's iPhone. Once begun it goes on until Lumina
+/// The one search for phones on the USB cable. Once begun it goes on until Lumina
 /// quits: a search that is stopped takes the phone with it, and a new one in the same run is never told of that phone again
 /// (measured 2026-12-31: found in 0.1 s the first time, not in 12 s the second; `measure.sh again`).
 final class PhoneCable: NSObject, ICDeviceBrowserDelegate {
