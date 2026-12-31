@@ -29,6 +29,7 @@ changed; copies are verified; nothing leaves the Mac. Copying from Photos may do
   into the open shoot.
 - Pushed on every change, if the page defines it: `__lumina.phoneBrowseState(state)`.
 - While Tether iPhone is on, `tether` is true and there is no list: one of them holds the phone at a time.
+  The state is sent again when Tether goes on or off, so `ask` (or the list, for a phone let in before) comes back without a reload.
 
 ## `macPhotos`
 
@@ -66,6 +67,7 @@ Ordinary folders stay Import's. Its folders (cards left out) are what the marks 
 | With the network off, an original only in iCloud fails with its own error; it is not fetched | measured (242 of 242) |
 | Downloading an original from iCloud on Copy: one 13 KB JPEG in 0.5 s, whole, with progress (0.5, 1) | measured on one photo, 2026-12-30; **large files and clips not measured** |
 | **Photos keeps the downloaded original on this Mac afterwards**, in its own library, beside Lumina's copy: twice the disk space until macOS clears it | measured right after the copy; when macOS clears it is not known |
+| A search for phones that is stopped loses the phone for the rest of the run: a second search never found it (12 s), so Tether → iPhone failed. `PhoneCable` is one search for both, never stopped: handed back and forth 3 times of 3, about 0.1 s each | measured 2026-12-31 (`measure.sh again`) |
 | Photos' prompt: one, on the click on `allow`; remembered after that | measured on the owner's library, 2026-12-30 |
 | Listing 14,051 items: 20 to 25 s, about 1 ms each to name a file, no faster in parallel. The first 300 in 0.6 s | measured |
 | 24 thumbnails 0.2 s, with the network off | measured |
@@ -101,3 +103,15 @@ The changes were made up; the files, names and times are real.
 **The owner's phone against the owner's Photos (2026-12-30):** 288 of the phone's 342 shots were found among 14,051, every one with
 the same size in bytes, none doubtful. Of the 54 left, 53 share only a reused name (no file of that size there), 1 only a size.
 All 288 are `cloud`. Not yet run against folders the phone's shots were copied to.
+
+## Tried in Lumina Dev (2026-12-31)
+
+Mac Photos, whole path: Add tile → macOS's prompt → 12,898 photos and 1,200 clips by day → one HEIC grabbed → folder chosen → copied whole
+(5712 × 4284) → Sort opened on it; back on Import it was dim, "1 on this Mac".
+
+What was wrong, and is the page's to fix (`lumina-import.js`, `lumina-files.js`):
+
+- While Tether iPhone is on, the Add tile leaves "iPhone" out and says nothing (`tether: true`, `why` are in the state).
+- File ▸ Add from Phone over Import: Import's squares are drawn on top of the phone page.
+- The whole library can be grabbed with one ⌘A, and "Copy and sort 12,898 photos" then starts with no question and no look at the free space.
+- After leaving Import and coming back, ⌘Z no longer takes a grab back.

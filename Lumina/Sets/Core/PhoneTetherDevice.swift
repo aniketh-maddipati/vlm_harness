@@ -8,29 +8,25 @@ import ImageCaptureCore
 /// what was on the phone when the tether began is never taken. A download reads the phone and writes into the
 /// folder it is given; nothing on the phone is renamed, written or deleted (no delete option is ever passed).
 /// Needs `com.apple.security.device.usb` (measured: a sandboxed app sees no device without it).
-final class PhoneTetherDevice: NSObject, ICDeviceBrowserDelegate, ICCameraDeviceDelegate {
+final class PhoneTetherDevice: NSObject, ICCameraDeviceDelegate {
     var onChange: (() -> Void)?
     var onAdded: (([PhoneTether.Item]) -> Void)?
     private(set) var deviceName: String?
     private(set) var ready = false
     private(set) var why: String?
-    private var browser: ICDeviceBrowser?
     private var camera: ICCameraDevice?
     private var files: [String: ICCameraFile] = [:]
 
-    var running: Bool { browser != nil }
+    private(set) var running = false
 
     func start() {
-        guard browser == nil else { return }
-        let b = ICDeviceBrowser()
-        b.delegate = self
-        b.browsedDeviceTypeMask = ICDeviceTypeMask(rawValue: ICDeviceTypeMask.camera.rawValue | ICDeviceLocationTypeMask.local.rawValue) ?? .camera
-        browser = b
-        b.start()
+        guard !running else { return }
+        running = true
+        PhoneCable.shared.join(self, added: { [weak self] in self?.found($0) }, removed: { [weak self] in if $0 === self?.camera { self?.dropCamera() } })
     }
 
     func stop() {
-        browser?.stop(); browser = nil
+        PhoneCable.shared.leave(self); running = false
         if let c = camera { c.delegate = nil; c.requestCloseSession() }
         camera = nil; deviceName = nil; ready = false; why = nil; files = [:]
     }
@@ -48,11 +44,10 @@ final class PhoneTetherDevice: NSObject, ICDeviceBrowserDelegate, ICCameraDevice
 
     func forget(_ key: String) { files[key] = nil }
 
-    // MARK: ICDeviceBrowserDelegate
+    // MARK: Finding it (PhoneCable)
 
-    func deviceBrowser(_ browser: ICDeviceBrowser, didAdd device: ICDevice, moreComing: Bool) {
-        guard camera == nil, let cam = device as? ICCameraDevice, PhoneTether.isPhone(productKind: cam.productKind),
-              cam.transportType == ICDeviceTransport.transportTypeUSB.rawValue else { return }
+    private func found(_ cam: ICCameraDevice) {
+        guard camera == nil else { return }
         camera = cam
         deviceName = cam.name ?? cam.productKind
         why = nil
@@ -62,14 +57,9 @@ final class PhoneTetherDevice: NSObject, ICDeviceBrowserDelegate, ICCameraDevice
         onChange?()
     }
 
-    func deviceBrowser(_ browser: ICDeviceBrowser, didRemove device: ICDevice, moreGoing: Bool) {
-        guard device === camera else { return }
-        dropCamera()
-    }
-
     // MARK: ICDeviceDelegate
 
-    func didRemove(_ device: ICDevice) { if device === camera { dropCamera() } }
+    func didRemove(_ device: ICDevice) { PhoneCable.shared.gone(device) }
 
     func device(_ device: ICDevice, didOpenSessionWithError error: Error?) {
         guard device === camera else { return }

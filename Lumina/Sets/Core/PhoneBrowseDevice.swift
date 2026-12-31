@@ -36,7 +36,7 @@ protocol PhoneDevice: AnyObject {
 /// The real one: ImageCaptureCore over the USB cable. `look` only sees that a phone is there; nothing on it is read until
 /// `open`. Originals are asked for (HEIC as HEIC). Nothing on the phone is renamed, written or deleted: no such option or
 /// request is ever made (`trust_check.py` checks).
-final class PhoneBrowseDevice: NSObject, PhoneDevice, ICDeviceBrowserDelegate, ICCameraDeviceDelegate {
+final class PhoneBrowseDevice: NSObject, PhoneDevice, ICCameraDeviceDelegate {
     var onChange: (() -> Void)?
     private(set) var link = PhoneLink.none
     private(set) var id: String?
@@ -45,7 +45,7 @@ final class PhoneBrowseDevice: NSObject, PhoneDevice, ICDeviceBrowserDelegate, I
     private(set) var files: [PhoneBrowse.File] = []
     var icloud: Bool { camera?.iCloudPhotosEnabled ?? false }
     var originalsOn: Bool { camera?.mediaPresentation == .originalAssets }
-    private var browser: ICDeviceBrowser?
+    private var looking = false
     private var camera: ICCameraDevice?
     private var held: [String: ICCameraFile] = [:]
     private var wanted = false
@@ -72,12 +72,9 @@ final class PhoneBrowseDevice: NSObject, PhoneDevice, ICDeviceBrowserDelegate, I
     }
 
     func look() {
-        guard browser == nil else { return }
-        let b = ICDeviceBrowser()
-        b.delegate = self
-        b.browsedDeviceTypeMask = ICDeviceTypeMask(rawValue: ICDeviceTypeMask.camera.rawValue | ICDeviceLocationTypeMask.local.rawValue) ?? .camera
-        browser = b
-        b.start()
+        guard !looking else { return }
+        looking = true
+        PhoneCable.shared.join(self, added: { [weak self] in self?.found($0) }, removed: { [weak self] in self?.gone($0) })
     }
 
     func open() {
@@ -91,7 +88,7 @@ final class PhoneBrowseDevice: NSObject, PhoneDevice, ICDeviceBrowserDelegate, I
 
     func stop() {
         cancel()
-        browser?.stop(); browser = nil
+        PhoneCable.shared.leave(self); looking = false
         if let c = camera { c.delegate = nil; if c.hasOpenSession { c.requestCloseSession() } }
         clear()
     }
@@ -135,9 +132,8 @@ final class PhoneBrowseDevice: NSObject, PhoneDevice, ICDeviceBrowserDelegate, I
 
     // MARK: Finding it
 
-    func deviceBrowser(_ browser: ICDeviceBrowser, didAdd device: ICDevice, moreComing: Bool) {
-        guard camera == nil, let cam = device as? ICCameraDevice, PhoneTether.isPhone(productKind: cam.productKind),
-              cam.transportType == ICDeviceTransport.transportTypeUSB.rawValue else { return }
+    private func found(_ cam: ICCameraDevice) {
+        guard camera == nil else { return }
         camera = cam
         name = cam.name ?? cam.productKind
         id = (cam.serialNumberString ?? cam.uuidString).map { SHA256.hash(data: Data($0.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() }
@@ -145,8 +141,7 @@ final class PhoneBrowseDevice: NSObject, PhoneDevice, ICDeviceBrowserDelegate, I
         LuminaLog.app.notice("phone: \(cam.productKind ?? "phone", privacy: .public) on USB")
         onChange?()
     }
-    func deviceBrowser(_ browser: ICDeviceBrowser, didRemove device: ICDevice, moreGoing: Bool) { gone(device) }
-    func didRemove(_ device: ICDevice) { gone(device) }
+    func didRemove(_ device: ICDevice) { PhoneCable.shared.gone(device) }
     private func gone(_ device: ICDevice) {
         guard device === camera else { return }
         cancel()

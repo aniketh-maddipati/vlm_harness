@@ -387,4 +387,40 @@ final class PhoneBrowseTests: XCTestCase {
         XCTAssertEqual(MacFolderShots.when("2026:11:28 13:42:35", sub: nil, offset: nil).1, false)
         XCTAssertNil(MacFolderShots.when("0000:00:00 00:00:00", sub: nil, offset: nil).0)
     }
+
+    // MARK: Taking turns with Tether iPhone (tried in the app 2026-12-31)
+
+    func testThePageIsToldWhenTetherGoesOnAndOff() async throws {
+        let phone = FakePhone(), b = bridge(phone)
+        var on = true, said: [[String: Any]] = []
+        b.phoneBrowse.places.tethering = { on }
+        b.phoneBrowse.places.say = { if $0 == "phone" { said.append($1) } }
+        b.phoneBrowse.tetherChanged()
+        XCTAssertEqual(said.last?["tether"] as? Bool, true)
+        XCTAssertEqual(said.last?["ask"] as? Bool, false)
+        on = false
+        b.phoneBrowse.tetherChanged()
+        XCTAssertEqual(said.last?["ask"] as? Bool, true, "the iPhone is offered again without a reload")
+        XCTAssertEqual(phone.looks, 0, "nothing looks for a phone before the first yes")
+    }
+
+    func testAPhoneLetInBeforeComesBackWhenTetherLetsGo() async throws {
+        let phone = FakePhone(), b = bridge(phone)
+        var on = false
+        b.phoneBrowse.places.tethering = { on }
+        _ = await call(b, "phoneBrowse", ["act": "allow"])
+        XCTAssertEqual(phone.link, .ready)
+        b.phoneBrowse.stop(); on = true
+        b.phoneBrowse.tetherChanged()
+        XCTAssertEqual(phone.link, .none)
+        on = false
+        b.phoneBrowse.tetherChanged()
+        XCTAssertEqual(phone.link, .ready)
+    }
+
+    func testMenuKeysStayInAnOpenFolderPicker() {
+        XCTAssertNil(SetsWindowController.behindSheet("keepRow", sheet: false), "no sheet: the page gets it")
+        XCTAssertEqual(SetsWindowController.behindSheet("keepRow", sheet: true), .some(#selector(NSResponder.selectAll(_:))))
+        XCTAssertEqual(SetsWindowController.behindSheet("keep", sheet: true), .some(nil))
+    }
 }

@@ -92,6 +92,12 @@ final class PhoneBrowseHost {
     /// Tether iPhone and this never hold the phone at once: it wants the phone's JPEGs, this its originals.
     func stop() { looking = false; letting = false; cancelled.insert("phone"); phone.stop(); items = []; other = 0; rematch() }
 
+    /// Tether iPhone went on or off: the page is told, so Import offers the iPhone again (or shows it, when it was let in before).
+    func tetherChanged() {
+        if !places.tethering(), !gate.phones.isEmpty { look(); autoOpen() }
+        places.say("phone", phoneState())
+    }
+
     private func autoOpen() { if phone.link == .seen, let id = phone.id, gate.has(id) { phone.open() } }
 
     private func phoneChanged() {

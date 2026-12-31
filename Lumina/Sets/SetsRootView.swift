@@ -597,9 +597,25 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
 
     // MARK: Menu bar (MENUS.md)
 
+    /// What a menu command does while a sheet is open: nil, no sheet, it goes to the page; else the sheet's own action, or none.
+    static func behindSheet(_ name: String, sheet: Bool) -> Selector?? {
+        guard sheet else { return nil }
+        switch name {
+        case "keepRow": return .some(#selector(NSResponder.selectAll(_:)))
+        case "undo": return .some(Selector(("undo:")))
+        case "redo": return .some(Selector(("redo:")))
+        default: return .some(nil)
+        }
+    }
+
     /// A menu item: the page presses the key it already handles.
     func command(_ name: String) {
         guard name.allSatisfy({ $0.isLetter }) else { return }
+        // A folder picker is open on the window: its text field gets ⌘A and ⌘Z, never the page behind it.
+        if let own = Self.behindSheet(name, sheet: webView?.window?.attachedSheet != nil) {
+            if let own { NSApp.sendAction(own, to: nil, from: nil) }
+            return
+        }
         if SetsPage.current == .skim {
             if name == "reload" { reloadSkim(); return }
             // Help ▸ Save a Report…: the page's own report, saved through the download panel like any of its files.
@@ -1190,6 +1206,7 @@ final class SetsWindowController: NSObject, WKUIDelegate, WKNavigationDelegate, 
         // Open's drive and folder tiles (filesPlaceAdd): access to read, nothing written. The Save-to dock's Choose… (why: save): a folder kept in Save to.
         if label == "pick-place" { panel.prompt = "Give Access"; panel.message = refusal ?? "Give Lumina access to this drive or folder. It reads the photos in it; nothing is written there unless you save there." }
         if label == "pick-save-place" { panel.prompt = "Save Here"; panel.message = refusal ?? "Choose a folder to save into. Lumina keeps it in Save to." }
+        if label == "phone-tether" { panel.prompt = "Copy Here"; panel.message = refusal ?? "Choose the folder for photos copied from the iPhone and from Photos. Each day gets its own folder in it." }
         if label == "skim-luts" {
             panel.prompt = "Give Access"
             panel.message = refusal ?? "Final Cut reads custom LUTs only from its Custom LUTs folder. Give Lumina access to it, and Export puts each clip's look there (under Lumina Skim) for the Custom LUT effect the .fcpxml names."

@@ -147,6 +147,21 @@ func speed() async {
         await MainActor.run { lines.forEach(say) }
     }.value
 }
-Task { @MainActor in switch what { case "photos": await photos(); case "both": await both(); case "speed": await speed(); case "fetch": await fetch(); default: await phone() }; quit() }
+/// Import's iPhone, then Tether, then Import's again, each taking over at once, as the app's switch does: does each get the phone?
+func again() async {
+    func wait(_ s: Double, _ ok: () -> Bool) async { let t = Date(); while !ok(), Date().timeIntervalSince(t) < s { try? await Task.sleep(nanoseconds: 100_000_000) } }
+    let d = PhoneBrowseDevice(), t = PhoneTetherDevice()
+    for round in 1...3 {
+        d.look(); await wait(8) { d.link != .none }; let found = d.link.rawValue
+        d.open(); await wait(12) { d.link == .ready }
+        let f = d.files.first { OverlapRule.ext($0.name) == "heic" }
+        say("round \(round): import \(found) → \(d.link.rawValue), \(d.files.count) files, originals \(d.originalsOn), a HEIC reads: \(f == nil ? "none" : await d.digest(f!.key) != nil ? "yes" : "no")")
+        d.stop()
+        t.start(); await wait(12) { t.ready }
+        say("  tether: found \(t.deviceName != nil), ready \(t.ready)")
+        t.stop()
+    }
+}
+Task { @MainActor in switch what { case "again": await again(); case "photos": await photos(); case "both": await both(); case "speed": await speed(); case "fetch": await fetch(); default: await phone() }; quit() }
 DispatchQueue.main.asyncAfter(deadline: .now() + 60) { say("60 s are over"); quit() }
 RunLoop.main.run()

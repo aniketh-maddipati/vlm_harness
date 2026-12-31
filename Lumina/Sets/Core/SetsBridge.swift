@@ -2843,6 +2843,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             self.phoneTetherSay(); self.phoneTetherPump()
         }
         phoneTetherDevice.start()
+        phoneBrowse.tetherChanged()
     }
 
     private func phoneTetherOff() {
@@ -2851,6 +2852,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
         phoneTetherDevice.onChange = nil; phoneTetherDevice.onAdded = nil
         phoneTether = PhoneTether()
         phoneTetherWhy = nil
+        phoneBrowse.tetherChanged()
     }
 
     /// Copies what the phone added, one file at a time, into the open shoot's iPhone/ folder; when the queue is
