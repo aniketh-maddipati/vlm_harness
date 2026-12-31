@@ -177,7 +177,9 @@ click the first time and none after.
 - **Another person's phone on the cable.** Seen, not read: each phone is let in once, by a click, and kept by a hash of its
   serial number. Another phone waits.
 - **macOS gives no read-only grant for Photos.** Read only is held by the code: `trust_check.py` fails on any change request,
-  on a delete, upload or rename sent to a phone, and on Photos with the network allowed.
+  on a delete, upload or rename sent to a phone, and on Photos with the network allowed outside one function.
+- **Photos goes online for a copy.** An original only in iCloud is downloaded by Photos when the user copies it (the owner's
+  decision, 2026-12-30). Lumina opens no connection and sends nothing; browsing, thumbnails and matching stay offline.
 - **Before Release:** the owner's yes, the two keys in `Lumina-Sets.entitlements`, the usage text in the Release
   configuration, the App Store privacy answers and the README.
 

@@ -132,14 +132,17 @@ final class PhoneBrowseHost {
             let want = ids(body), some = library.filter { want.contains($0.id) }
             return await copy("photos", some.map { i in
                 Job(id: i.id, name: i.name, bytes: i.bytes, at: i.at) { to in
-                    switch await self.photos.copy(i.id, to: to) {
-                    case .ok: return .ok(to)
-                    case .cloud: self.cloud.insert(i.id); return .no("only in iCloud")
+                    switch await self.photos.copy(i.id, to: to, part: { self.fetched($0) }) {
+                    case .ok:
+                        let size = ((try? FileManager.default.attributesOfItem(atPath: to.path))?[.size] as? NSNumber)?.int64Value
+                        guard i.bytes <= 0 || size == i.bytes else { return .no("the download is not whole") }
+                        return .ok(to)
+                    case .cloud: self.cloud.insert(i.id); return .no("could not be downloaded from iCloud")
                     case .failed(let why): return .no(why)
                     }
                 }
             })
-        case "cancel": cancelled.insert("photos")
+        case "cancel": cancelled.insert("photos"); photos.cancel()
         default: return NSNull()
         }
         return photosState()
@@ -216,6 +219,15 @@ final class PhoneBrowseHost {
     private struct Job { var id: String; var name: String; var bytes: Int64; var at: Date?; var fetch: (URL) async -> Got }
     private var copying: [String: [String: Any]] = [:]
     private var cancelled: Set<String> = []
+    /// How much of the original in hand has come from iCloud, said every twentieth.
+    private func fetched(_ part: Double) {
+        guard part.isFinite, var c = copying["photos"] else { return }
+        let now = (min(1, max(0, part)) * 20).rounded(.down) / 20
+        guard c["part"] as? Double != now else { return }
+        c["part"] = now
+        copying["photos"] = c
+        places.say("photos", photosState())
+    }
 
     /// One file at a time: into the app's own staging folder, checked against its source there, then a verified copy
     /// (`SetsFileOps.copyVerified`: never over another file, SHA-256 read back) into the dated folder tethered shots go to.

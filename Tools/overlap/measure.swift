@@ -54,13 +54,12 @@ func photos() async {
     let year = Calendar.current
     for i in stride(from: 0, to: l.count, by: max(1, l.count / 240)).map({ l[$0] }) where i.bytes < 60_000_000 {
         if Date().timeIntervalSince(t) > 20 { break }
-        let u = tmp.appendingPathComponent(UUID().uuidString), y = i.at.map { String(year.component(.year, from: $0)) } ?? "no date"
-        var r = here[y] ?? [0, 0, 0]
-        switch await p.copy(i.id, to: u) { case .ok: r[0] += 1; case .cloud: r[1] += 1; case .failed(let w): r[2] += 1; say("failed: \(w)") }
+        let y = i.at.map { String(year.component(.year, from: $0)) } ?? "no date"
+        var r = here[y] ?? [0, 0]
+        if await p.isHere(i.id) { r[0] += 1 } else { r[1] += 1 }
         here[y] = r
-        try? FileManager.default.removeItem(at: u)
     }
-    say("originals by year, [on this Mac, only in iCloud, failed]: " + here.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+    say("originals by year, [on this Mac, not]: " + here.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
 }
 /// The phone's real list against the real library, by the app's rule.
 func both() async {

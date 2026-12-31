@@ -61,7 +61,15 @@ final class PhoneBrowseTests: XCTestCase {
         func isHere(_ id: String) async -> Bool { asked.append(id); return bytes[id] != nil }
         var asked: [String] = []
         func thumb(_ id: String, px: Int) async -> Data? { nil }
-        func copy(_ id: String, to: URL) async -> MacPhotos.Copied {
+        var icloud: [String: Data] = [:], stops = 0, onPart: (() -> Void)?
+        func cancel() { stops += 1 }
+        func copy(_ id: String, to: URL, part: @escaping @MainActor (Double) -> Void) async -> MacPhotos.Copied {
+            if let d = icloud[id] {
+                for p in [0.1, 0.11, 0.5, .nan, 1] { part(p); onPart?() }
+                if stops > 0 { return .failed("cancelled") }
+                try? d.write(to: to)
+                return .ok
+            }
             guard let d = bytes[id] else { return .cloud }
             try? d.write(to: to)
             return .ok
@@ -306,7 +314,7 @@ final class PhoneBrowseTests: XCTestCase {
 
     // MARK: Photos
 
-    func testPhotosIsAskedOnceAfterAClickAndAnICloudOriginalIsSaidNotFetched() async throws {
+    func testPhotosIsAskedOnceAfterAClickAndICloudOutOfReachIsSaid() async throws {
         let ph = FakePhotos()
         let data = jpeg(0.6)
         ph.items = [.init(id: "here", name: "IMG_0001.JPG", at: Date(timeIntervalSince1970: 1_797_289_200)), .init(id: "far", name: "IMG_0002.HEIC", at: Date(timeIntervalSince1970: 1_797_289_200))]
@@ -321,10 +329,33 @@ final class PhoneBrowseTests: XCTestCase {
         XCTAssertEqual(ph.reads, 1)
         let r = await call(b, "macPhotos", ["act": "copy", "ids": ["here", "far"]])
         XCTAssertEqual((r["copied"] as? [[String: Any]])?.first?["name"] as? String, "IMG_0001.JPG")
-        XCTAssertEqual((r["failed"] as? [[String: Any]])?.first?["why"] as? String, "only in iCloud")
+        XCTAssertEqual((r["failed"] as? [[String: Any]])?.first?["why"] as? String, "could not be downloaded from iCloud")
         XCTAssertEqual(try Data(contentsOf: into.appendingPathComponent("iPhone 2026-12-14/iPhone/IMG_0001.JPG")), data)
         let items = (await call(b, "macPhotos", ["act": "list"]))["items"] as? [[String: Any]] ?? []
         XCTAssertEqual(items.first { $0["id"] as? String == "far" }?["cloud"] as? Bool, true)
+    }
+
+    func testAnICloudOriginalComesOnCopyWithItsProgressAndOnlyWhole() async throws {
+        let data = jpeg(0.2), at = Date(timeIntervalSince1970: 1_797_289_200)
+        let ph = FakePhotos(); ph.access = "yes"
+        ph.items = [.init(id: "far", name: "IMG_0001.JPG", bytes: Int64(data.count), at: at), .init(id: "cut", name: "IMG_0002.JPG", bytes: 9_999, at: at), .init(id: "last", name: "IMG_0003.JPG", bytes: Int64(data.count), at: at)]
+        ph.icloud = ["far": data, "cut": data, "last": data]
+        let b = bridge(FakePhone(), ph)
+        _ = await call(b, "macPhotos")
+        for _ in 0 ..< 100 where (await call(b, "macPhotos"))["n"] as? Int != 3 { try await Task.sleep(nanoseconds: 20_000_000) }
+        try await settled(b)
+        XCTAssertEqual(ph.stops, 0)
+        var parts: [Double] = []
+        ph.onPart = { if let p = (b.phoneBrowse.photosState()["copying"] as? [String: Any])?["part"] as? Double { parts.append(p) } }
+        let r = await call(b, "macPhotos", ["act": "copy", "ids": ["far", "cut"]])
+        XCTAssertEqual((r["copied"] as? [[String: Any]])?.compactMap { $0["id"] as? String }, ["far"])
+        XCTAssertEqual((r["failed"] as? [[String: Any]])?.compactMap { $0["why"] as? String }, ["the download is not whole"])
+        XCTAssertEqual(parts, [0.1, 0.1, 0.5, 0.5, 1, 0.1, 0.1, 0.5, 0.5, 1])
+        XCTAssertEqual(try Data(contentsOf: into.appendingPathComponent("iPhone 2026-12-14/iPhone/IMG_0001.JPG")), data)
+        ph.onPart = { if ph.stops == 0 { Task { _ = await self.call(b, "macPhotos", ["act": "cancel"]) }; ph.stops += 1 } }
+        let s = await call(b, "macPhotos", ["act": "copy", "ids": ["last"]])
+        XCTAssertEqual((s["copied"] as? [Any])?.count, 0)
+        XCTAssertFalse(fm.fileExists(atPath: into.appendingPathComponent("iPhone 2026-12-14/iPhone/IMG_0003.JPG").path))
     }
 
     func testACopyIsKeptOnlyWhenThePhonesBytesSaySo() async throws {

@@ -15,8 +15,11 @@ protocol MacPhotosSource: AnyObject {
     func thumb(_ id: String, px: Int) async -> Data?
     /// Whether the original is on this Mac, not only a small version of it. About 10 ms; nothing is fetched or kept.
     func isHere(_ id: String) async -> Bool
-    /// Writes the original to `to` and reads it back; `.cloud` when it is only in iCloud.
-    func copy(_ id: String, to: URL) async -> MacPhotos.Copied
+    /// Writes the original to `to` and reads it back. One that is only in iCloud is downloaded by Photos first (`part`: how
+    /// much of it, 0 to 1); `.cloud` when iCloud can't be reached. The only place the network is allowed.
+    func copy(_ id: String, to: URL, part: @escaping @MainActor (Double) -> Void) async -> MacPhotos.Copied
+    /// Ends the copy in hand.
+    func cancel()
 }
 nonisolated enum MacPhotos {
     struct Item: Sendable, Equatable {
@@ -36,8 +39,8 @@ nonisolated enum MacPhotos {
 }
 
 /// PhotoKit, read only: macOS has no read-only grant (it offers "add only" or everything), so the promise is kept here. No
-/// change request is ever made (`trust_check.py` checks), and the network is never allowed: an original that is only in
-/// iCloud is said to be there, not fetched.
+/// change request is ever made, and the network is allowed in `copy` alone, for the originals the user chose to copy (the
+/// owner's decision, 2026-12-30): Photos downloads them from the user's own iCloud. `trust_check.py` checks both.
 final class MacPhotosLibrary: MacPhotosSource {
     var access: String {
         switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
@@ -132,18 +135,35 @@ final class MacPhotosLibrary: MacPhotosSource {
         }.value
     }
 
-    func copy(_ id: String, to: URL) async -> MacPhotos.Copied {
+    private var request: PHAssetResourceDataRequestID?
+    func cancel() { if let r = request { PHAssetResourceManager.default().cancelDataRequest(r) } }
+
+    func copy(_ id: String, to: URL, part: @escaping @MainActor (Double) -> Void) async -> MacPhotos.Copied {
         guard access == "yes", let r = Self.asset(id).flatMap(Self.original) else { return .failed("Photos no longer has it") }
         let o = PHAssetResourceRequestOptions()
-        o.isNetworkAccessAllowed = false
+        o.isNetworkAccessAllowed = true
         guard FileManager.default.createFile(atPath: to.path, contents: nil), let h = try? FileHandle(forWritingTo: to) else { return .failed("disk full") }
         let sink = Sink(h)
+        o.progressHandler = { @Sendable p in
+            sink.heard()
+            Task { @MainActor in part(p) }
+        }
+        // iCloud that goes quiet for two minutes has ended.
+        let watch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                if !Task.isCancelled, sink.quiet > 120 { sink.gaveUp(); self?.cancel(); return }
+            }
+        }
+        defer { watch.cancel(); request = nil }
         let error: Error? = await withCheckedContinuation { c in
-            PHAssetResourceManager.default().requestData(for: r, options: o, dataReceivedHandler: { @Sendable d in sink.take(d) }, completionHandler: { @Sendable e in c.resume(returning: e) })
+            request = PHAssetResourceManager.default().requestData(for: r, options: o, dataReceivedHandler: { @Sendable d in sink.take(d) }, completionHandler: { @Sendable e in c.resume(returning: e) })
         }
         let sha = sink.end()
         if let error {
-            return (error as NSError).domain == PHPhotosErrorDomain && (error as NSError).code == PHPhotosError.networkAccessRequired.rawValue ? .cloud : .failed(SetsFileOps.reason(error))
+            let e = error as NSError
+            let far = e.domain == NSURLErrorDomain || e.domain == PHPhotosErrorDomain && [PHPhotosError.networkAccessRequired.rawValue, PHPhotosError.networkError.rawValue].contains(e.code)
+            return far || sink.stale ? .cloud : .failed(SetsFileOps.reason(error))
         }
         if let e = sink.error { return .failed(SetsFileOps.reason(e)) }
         return await Task.detached(priority: .userInitiated) { (try? SetsFileOps.sha256(file: to)) == sha ? .ok : .failed("the copy does not match") }.value
@@ -154,8 +174,13 @@ final class MacPhotosLibrary: MacPhotosSource {
         private let h: FileHandle, lock = NSLock()
         private var sha = SHA256()
         private(set) var error: Error?
+        private var last = Date(), old = false
+        var quiet: TimeInterval { lock.withLock { Date().timeIntervalSince(last) } }
+        var stale: Bool { lock.withLock { old } }
+        func heard() { lock.withLock { last = Date() } }
+        func gaveUp() { lock.withLock { old = true } }
         init(_ h: FileHandle) { self.h = h }
-        func take(_ d: Data) { lock.withLock { guard error == nil else { return }; sha.update(data: d); do { try h.write(contentsOf: d) } catch { self.error = error } } }
+        func take(_ d: Data) { lock.withLock { last = Date(); guard error == nil else { return }; sha.update(data: d); do { try h.write(contentsOf: d) } catch { self.error = error } } }
         func end() -> String { lock.withLock { do { try h.synchronize(); try h.close() } catch { self.error = self.error ?? error }; return sha.finalize().map { String(format: "%02x", $0) }.joined() } }
     }
 }

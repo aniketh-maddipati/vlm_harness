@@ -1,7 +1,7 @@
 # The iPhone and Mac pictures: bridge ops, access, overlap
 
 Debug builds only (2026-12-30). Release has neither the code nor the keys. Nothing on the phone or in Photos is ever
-changed; copies are verified; nothing leaves the Mac. Both ops answer Photos' page only (not Video's).
+changed; copies are verified; nothing leaves the Mac. Copying from Photos may download the chosen originals from the owner's iCloud. Both ops answer Photos' page only (not Video's).
 
 ## `phoneBrowse`
 
@@ -23,7 +23,7 @@ changed; copies are verified; nothing leaves the Mac. Both ops answer Photos' pa
 - `link`: `none`, `seen` (show the gate), `opening`, `locked` (show `why`; it goes on by itself), `reading`, `ready`.
 - Item: `{id, name, kind, bytes, at (ms), w, h, sec, live, edited, state, on: [{place: "photos", id} | {place: "folder", folder, rel}]}`. Newest first.
 - `state`: `new` not on this Mac · `better` only a lesser copy is here · `cloud` Photos knows it, but the original
-  is only in iCloud, so take it from the phone · `maybe` could not be told · `here` the original is on this Mac.
+  is only in iCloud: the phone's own copy is the quick one · `maybe` could not be told · `here` the original is on this Mac.
 - `copy`: `folder` is the Import (shelf) id of the dated folder, `rel` the path in it, `had` true when it was there already.
   `needs: true` means no folder is chosen yet: call `choose`, then copy again. Copies go to `iPhone <day>/iPhone/`, never
   into the open shoot.
@@ -37,7 +37,10 @@ The same `list`, `thumb`, `copy`, `cancel`; `state`; `allow` (raises macOS's pro
 - The list grows while `reading` is true (first 300 in 0.6 s, the rest in the background, newest first); marks are not final
   until `matching` is false.
 - State: `{access: "ask" | "yes" | "no", reading, n, photos, clips, matching, copying}`. Pushed: `__lumina.macPhotosState(state)`.
-- Items also have `cloud`: true once a copy found the original only in iCloud (`failed` says `only in iCloud`).
+- `copy` downloads an original that is only in iCloud (the owner's decision, 2026-12-30: "Allow on Copy"); call it on a click
+  only. `copying` then also has `part`, 0 to 1 of the file in hand. Offline, or two minutes with nothing coming, it fails with
+  `could not be downloaded from iCloud`; `cancel` ends the one in hand. Browsing, thumbnails and marks never go online.
+- Items also have `cloud`: true once the original is known to be only in iCloud.
 - Copies land in the same dated folder as the phone's, so one shot copied from both is there once.
 
 Ordinary folders stay Import's. Its folders (cards left out) are what the marks are matched against.
@@ -60,7 +63,8 @@ Ordinary folders stay Import's. Its folders (cards left out) are what the marks 
 | A sandboxed app sees no phone without `device.usb` | measured 2026-12-03 |
 | ImageCaptureCore on macOS has no permission call of its own (iOS only) | SDK headers |
 | macOS has no read-only Photos grant: "add only" or everything | SDK headers |
-| With the network off, an original only in iCloud fails with its own error; it is not fetched | SDK headers; the code path tested on a fake |
+| With the network off, an original only in iCloud fails with its own error; it is not fetched | measured (242 of 242) |
+| **Downloading an original from iCloud on Copy**: time, progress, whether Photos keeps the original on the Mac after | **not measured**; tested on a fake |
 | Photos' prompt: one, on the click on `allow`; remembered after that | measured on the owner's library, 2026-12-30 |
 | Listing 14,051 items: 20 to 25 s, about 1 ms each to name a file, no faster in parallel. The first 300 in 0.6 s | measured |
 | 24 thumbnails 0.2 s, with the network off | measured |
