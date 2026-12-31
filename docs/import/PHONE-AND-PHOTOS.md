@@ -61,6 +61,10 @@ offers its library over it. Not tested with a phone. Lumina takes a phone on USB
 
 ![Three ways to show a shot that is in more than one place](overlap-options.svg)
 
+**Decided: A** (the owner, 2026-12-30, passed on by the Import session: "Use option A. Same name and second shows once;
+edited exports can hide behind originals"). Contents are checked only when name and time leave it unclear. Accepted cost: an
+edited export with its original's name and time has no tile of its own; it is behind the original. B and C are not built.
+
 A is built (`OverlapRule.swift`). On the metadata of 579 real files (300 from an iPhone 15 Pro, the rest Sony RAWs, clips and exports;
 `Tools/overlap/`), every file against every other: 11 groups were joined, all 11 the same shot (RAWs with their own
 exports, one duplicate), **0 wrong**. Then each of the 300 phone files against a made-up copy of itself:
