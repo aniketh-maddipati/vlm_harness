@@ -1209,7 +1209,7 @@ final class SetsBridge: NSObject, WKScriptMessageHandlerWithReply {
             defer { askModel.release() }
             // `warm` (Skim's line opening): the same ask with a load's wait, and no answer is no fallback to report
             let askWarm = body["warm"] as? Bool ?? false
-            let answer = await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "", plan: body["plan"] as? Bool ?? false, warm: askWarm)
+            let answer = await askModel.ask(system: body["system"] as? String ?? "", user: body["user"] as? String ?? "", plan: body["plan"] as? Bool ?? false, warm: askWarm, flat: body["flat"] as? Bool ?? false)
             if answer == nil, !askWarm { report.fallback(what: "ask line · askModel", from: "model on the loopback", to: "no answer", reason: "timeout, no model, or an answer of the wrong shape", duration: Date().timeIntervalSince(askT0)) }
             return (answer ?? NSNull(), nil)
         case "askLabels":

@@ -1628,6 +1628,7 @@ function parse0(text,ctx,G){
   // "the lil kids", "smol kiddos" with no age model: the kids, as "the kids" is (the size word is not a thing to find) (pa-21)
   if(!S) words.forEach((w,j)=>{ const o=own[j], n=own[j+1]; if(/^(little|small|tiny|young|wee)$/.test(w)&&o>=0&&toks[o]&&toks[o].t==='unknown'&&n>=0&&toks[n]&&(toks[n].t==='unknown'&&/^(kids?|children|child|ones|tots|toddlers|babies)$/.test(words[j+1]||'')||toks[n].t==='scope'&&toks[n].k==='age')){ toks[o]={t:'gone'}; kinds[j]='fill'; } });
   if(!S&&followQ(raw)) toks.forEach((t,o)=>{ if(t&&t.t==='unknown'){ toks[o]={t:'gone'}; words.forEach((w,j)=>{ if(own[j]===o) kinds[j]='fill'; }); } }); // answered by followChain, never by the image match
+  if(!S&&placeKeep(raw)){ const k=toks.findIndex(t=>t&&t.t==='verb'&&t.k==='keep'); if(k>=0) toks[k]={t:'verb',k:'show',say:'show'}; }
   const st=statement(toks); if(add) st.add=true; if(!S&&words.some((w,j)=>/^(good|great|nice|decent|best)$/.test(w)&&/^(ones?|photos?|shots?|pics?)$/.test(words[j+1]||''))) st.good=true; if(!S&&ctx&&ctx._show&&st.verb&&st.verb.k==='best'&&!st.verb.said) try{ Object.defineProperty(st.verb,'said',{value:'show',enumerable:false}); }catch(_){} if(!S&&/^(how many|how much)$/.test(words.slice(0,2).join(' '))) st.count=true; // a count question (q01)
   if(!S){ const rw=raw.toLowerCase().split(/[^a-z0-9'&\/]+/).filter(Boolean); toks.forEach(t=>{ if(!t||t.t!=='scope'||typeof t.v!=='string'||rw.includes(t.v)) return; const w=rw.find(x=>SHORT[x]===t.v); if(w) try{ Object.defineProperty(t,'typed',{value:w,enumerable:false}); }catch(_){} }); } // "nite" read as night: the word as typed, for a cut in the raw text (askTagQ; motion x02)
   if(!S){ const lw=raw.toLowerCase(); const lw0=lw.replace(/\b(?:all of (?:them|these|those|it)|(?:them|these|those|they) all|all (?:these|those|them))\b/g,' '); /* "them all" names what is on screen, never the shoot by itself */ try{ Object.defineProperty(st,'allSaid',{value:/\b(?:all|everything|every (?:one|photo|shot|pic|picture|frame|image)s?|the whole (?:shoot|lot|thing|card|folder))\b/.test(lw0),enumerable:false}); Object.defineProperty(st,'deixis',{value:/\b(?:this|it|this one|that one|that|these|those|them|they)\b/.test(lw),enumerable:false}); }catch(_){} } // what a decision names: all said, or what is in hand (live-check 2a3e6d11: an ask that names nothing never decides the whole shoot)
@@ -1644,6 +1645,10 @@ function parse0(text,ctx,G){
 // the text as typed, cut at its spaces, each word with its kind (parse's kinds); 'plain' when the words do not line up one to one
 function paint(text,ctx){ const raw=String(text||''), P=parse(raw,ctx), parts=raw.split(/(\s+)/).filter(s=>s!==''), ws=parts.filter(s=>/\S/.test(s)), clean=ws.map(s=>s.toLowerCase().replace(/[,;.!?]+$/,''));
   const ok=clean.length===P.words.length&&clean.every((w,i)=>w===P.words[i]); let n=0; return parts.map(s=>/\S/.test(s)?{s,k:ok?P.kinds[n++]:'plain'}:{s,k:'space'}); }
+// "keep penguins up top", "keep them separate": where they go, never a decision on them. A keep that chooses ("keep the best 2 on top",
+// "keep the penguins and put them on top") stays a keep.
+const PLACE_KEEP=/\bkeep(?:ing)?\s+(?:(?!(?:and|then|but|put|best|\d+|sharpest|each|every)\b)[^\s.,;!?]+\s+){1,6}?(?:up top|up front|on top|(?:at|to|near) the (?:top|bottom)|separate(?:d|ly)?|sep[ae]rate|apart|together|above)\b/i;
+function placeKeep(text){ return PLACE_KEEP.test(String(text||'')); }
 function statement(toks){
   const scope=[],unknown=[],arr={}; let verb=null, sg=null;
   for(const t of toks){
@@ -2332,7 +2337,7 @@ function suggest(text,ctx){ ctx=ctx||{}; const P=parse(String(text||'').replace(
 // a surface that reads loosely (Skim): any phrase → marks, a view of the grid, a find, or a few words on why nothing changes; never a question back
 let VOC=null; const loose=S&&S.loose?(text,items,ctx,env)=>{ const C=ctx||context(items), E=env||{}, R=S.loose(text,items,C,E,{parse,chain,resolve,matches,chipText,dayOf,dateOf,vocab:()=>VOC||(VOC=[...TABLE.keys()].filter(w=>!WORDS.stop.includes(w)))}); if(R&&S.why) try{ const w=S.why(text,items,C,R); if(w) R.why=w; }catch(_){}
   if(R&&R.kind!=='find'&&E.spelt&&E.spelt.length){ const sp=E.spelt.map(([a,b])=>'“'+a+'” read as '+b).join(', '); R.why=R.why?sp+' · '+R.why:sp; } return R; }:null;
-return Object.assign({rank,RANKSAY,FACE,COL,duskOf,lightSpan,CVO,cvSay,judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest},loose?{loose,lenFit:S.lenFit,steps:S.steps,brief:S.brief}:{});
+return Object.assign({rank,RANKSAY,FACE,COL,duskOf,lightSpan,CVO,cvSay,judge,judgeWords,pickScore,propose,JUDGE,unknowns,WORDS,context,parse,paint,placeKeep,statement,matches,resolve,plan,glimpse,phrase,complete,chipText,arrSteps,clockOff,clauses,chain,unread,next,suggest},loose?{loose,lenFit:S.lenFit,steps:S.steps,brief:S.brief}:{});
 }
 // LuminaAsk is Pick's line, as before; LuminaAsk.surface('skim') is the same engine over clips, 'edit' over the look, 'export' over the Save and Export steps (each built once, when first asked for)
 const SURFACES={skim:SKIM,edit:EDIT,export:EXPORT}, BUILT={}, LuminaAsk=build(null);

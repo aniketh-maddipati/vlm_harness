@@ -124,4 +124,18 @@ final class SetsAskProgramTests: XCTestCase {
         XCTAssertNoThrow(try SetsAskFMModel.schema(ops: ["view"], lang: l))
     }
     #endif
+
+    #if DEBUG
+    /// The flat answer (askModel's `flat`): the format's keys only, words cut short, at most 8 parts; no `act`, no answer.
+    func testTheFlatAnswerKeepsOnlyItsKeys() throws {
+        let o = try XCTUnwrap(SetsAskPlanner.extract(#"{"act":"arrange","parts":[{"find":"penguins","by":"sharp","separate":true},{"same_day_as":"penguins"},{"rest":true,"small":true}]}"#))
+        let f = try XCTUnwrap(SetsAskModel.flat(o)), parts = try XCTUnwrap(f["parts"] as? [[String: Any]])
+        XCTAssertEqual(f["act"] as? String, "arrange")
+        XCTAssertEqual(parts.map { $0.keys.sorted() }, [["by", "find"], ["same_day_as"], ["rest", "small"]])
+        XCTAssertNil(SetsAskModel.flat(["parts": [Any]()]))
+        let many = SetsAskModel.flat(["act": "arrange", "parts": Array(repeating: ["find": String(repeating: "x", count: 200)], count: 20)])
+        XCTAssertEqual((many?["parts"] as? [[String: Any]])?.count, 8)
+        XCTAssertEqual(((many?["parts"] as? [[String: Any]])?.first?["find"] as? String)?.count, 60)
+    }
+    #endif
 }

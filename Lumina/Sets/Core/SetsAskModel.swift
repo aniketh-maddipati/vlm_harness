@@ -36,13 +36,31 @@ final class SetsAskModel: @unchecked Sendable {
     static let planSlots = ["says", "day", "part", "after", "before", "around", "camera", "lens", "card", "quality", "not quality",
                             "decided", "kind", "where", "first", "last", "order", "group", "action", "count"]
 
+    /// The flat answer with only the keys the format has, words cut short and at most 8 parts; nil without an `act`.
+    static func flat(_ o: [String: Any]) -> [String: Any]? {
+        let words = { (d: [String: Any], keys: [String]) in Dictionary(uniqueKeysWithValues: keys.compactMap { k in (d[k] as? String).map { (k, String($0.prefix(60)) as Any) } }) }
+        var out = words(o, ["act", "find", "by", "order", "per"])
+        guard out["act"] != nil else { return nil }
+        if let n = o["best"] as? Int { out["best"] = n }
+        if let parts = o["parts"] as? [Any] {
+            out["parts"] = parts.prefix(8).compactMap { $0 as? [String: Any] }.map { p -> [String: Any] in
+                var q = words(p, ["find", "same_day_as", "by"])
+                for k in ["rest", "small"] where p[k] as? Bool == true { q[k] = true }
+                return q
+            }
+        }
+        return out
+    }
+
     /// {steps: [String], cant: [String], ms} from the model, or nil (no model loaded, a timeout, an
     /// answer that isn't the shape asked for). `system` and `user` come from plumbing, bounded here.
     /// `plan`: the plan reading instead, {request, plan: [{content, without, chips: [{slot, value}]}], cant, ms}:
     /// what the photos show as written, for the image match, and chips for what Lumina measures.
     /// `warm`: the line was opened and this ask only readies the model: it waits as long as a just-in-time load takes
     /// (LM Studio drops a load whose caller gives up, measured 2026-12-07: given up at 2 s, the next ask still took 5.7 s).
-    func ask(system: String, user: String, plan: Bool = false, warm: Bool = false) async -> [String: Any]? {
+    /// `flat`: the canvas in parts instead (plumbing's `FLAT_SYS`), {flat: {act, parts…}, ms}: the model's own answer without a schema, as it
+    /// was measured, cut to the keys `flat(_:)` knows; plumbing checks it and finds the photos.
+    func ask(system: String, user: String, plan: Bool = false, warm: Bool = false, flat: Bool = false) async -> [String: Any]? {
         guard !user.isEmpty, user.count <= 400, system.count <= 20_000 else { return nil }
         let strings: [String: Any] = ["type": "array", "items": ["type": "string"]]
         let chip: [String: Any] = ["type": "object", "additionalProperties": false, "required": ["slot", "value"],
@@ -53,11 +71,12 @@ final class SetsAskModel: @unchecked Sendable {
             ? ["request": ["type": "string", "enum": ["do", "question", "chat", "unclear"]], "steps": ["type": "array", "items": step], "cant": strings]
             : ["steps": strings, "cant": strings]
         let schema: [String: Any] = ["type": "object", "additionalProperties": false, "required": plan ? ["request", "steps", "cant"] : ["steps", "cant"], "properties": props]
-        let body: [String: Any] = [
-            "model": model, "temperature": 0, "max_tokens": plan ? 500 : 200,
+        var body: [String: Any] = [
+            "model": model, "temperature": 0, "max_tokens": plan ? 500 : flat ? 300 : 200,
             "messages": [["role": "system", "content": system], ["role": "user", "content": user]],
             "response_format": ["type": "json_schema", "json_schema": ["name": "ask", "strict": true, "schema": schema]],
         ]
+        if flat { body["response_format"] = nil }
         var req = URLRequest(url: Self.endpoint)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -65,11 +84,17 @@ final class SetsAskModel: @unchecked Sendable {
         req.httpBody = data
         let t0 = ContinuousClock.now
         do {
-            let (d, r) = try await (warm ? Self.locateSession : session).data(for: req)
+            let (d, r) = try await (warm || flat ? Self.locateSession : session).data(for: req)   // flat: its first answer may wait for the model to load (8.5 s measured)
             guard (r as? HTTPURLResponse)?.statusCode == 200, d.count < 200_000,
                   let j = try JSONSerialization.jsonObject(with: d) as? [String: Any],
                   let ch = (j["choices"] as? [[String: Any]])?.first, let msg = ch["message"] as? [String: Any],
-                  let text = msg["content"] as? String, let od = text.data(using: .utf8),
+                  let text = msg["content"] as? String else { return nil }
+            if flat {
+                guard let o = SetsAskPlanner.extract(text).flatMap(Self.flat) else { return nil }
+                let e = ContinuousClock.now - t0
+                return ["flat": o, "ms": Double(e.components.seconds) * 1000 + Double(e.components.attoseconds) / 1e15, "model": model]
+            }
+            guard let od = text.data(using: .utf8),
                   let o = try JSONSerialization.jsonObject(with: od) as? [String: Any] else { return nil }
             let words = { (k: String) in ((o[k] as? [Any]) ?? []).compactMap { $0 as? String }.prefix(8).map { String($0.prefix(120)) } }
             let e = ContinuousClock.now - t0, ms = Double(e.components.seconds) * 1000 + Double(e.components.attoseconds) / 1e15

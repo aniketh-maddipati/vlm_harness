@@ -2325,8 +2325,8 @@ ${GLOSS}`;
   };
   // gate.mjs's gate(): change statements the ask's words don't call for are dropped (recursively); an empty program is refused
   const planGate = (ask, prog) => {
-    const A = [...new Set(planWords(ask))], dropped = [];
-    const ok = s => !s || !s.op || !PLAN_CHANGE.has(s.op) || (PLAN_LIC[s.op] || []).some(w => (PLAN_BASE[s.op] || []).includes(w) ? A.some(a => planNear(a, w)) : A.includes(w));   // one typo for BASE words only: a learned word must match ("dark" is one edit from "park")
+    const A = [...new Set(planWords(ask))], dropped = [], place = !!(window.LuminaAsk && window.LuminaAsk.placeKeep && window.LuminaAsk.placeKeep(ask));   // "keep penguins up top" is where they go
+    const ok = s => !s || !s.op || !PLAN_CHANGE.has(s.op) || !(place && s.op === 'keep') && (PLAN_LIC[s.op] || []).some(w => (PLAN_BASE[s.op] || []).includes(w) ? A.some(a => planNear(a, w)) : A.includes(w));   // one typo for BASE words only: a learned word must match ("dark" is one edit from "park")
     const prune = list => (list || []).flatMap(s => { if (!ok(s)) { dropped.push(s.op); return []; } const t = Object.assign({}, s); for (const k of ['do', 'then', 'else']) if (t[k]) t[k] = prune(t[k]); if (s.for && !t.do.length) return []; return [t]; });
     const out = Object.assign({}, prog, { do: prune(prog.do) });
     return out.do.length ? { program: out, dropped } : { program: null, dropped, why: 'nothing left after the gate (' + dropped.join(' ') + ')' };
@@ -2385,6 +2385,83 @@ ${GLOSS}`;
       M.set(w, { found: ids(r.keep), maybe: new Set([...ids(r.keep), ...ids(r.unsure)]) });
     }))).then(() => M);
   };
+  // The flat reading (2026-12-31): an ask that lays the canvas out in parts ("penguins up top by focus, a divider, the rest of that day,
+  // then the other days in small rows") goes to the plain Qwen3-4B (askModel's own, untrained) with a small format: it only fills in the
+  // parts, and the code here finds the photos and builds the sections. The planner's language has no word for any of this. 30 made-up asks
+  // (~/LuminaEvidence/inkling-sections): the 4B 12 right writing programs, 25 filling this in; Qwen 1.7B 13, the trained planner 12.
+  // It only arranges: any other act, or an ask that also changes photos (warmer, crop, export), is the planner's as before.
+  const FLAT_SYS = `Turn what a photographer types into one line of JSON. JSON only.
+
+First choose "act":
+"arrange" = lay the canvas out in parts, top to bottom. {"act":"arrange","parts":[PART,...]}
+"keep" = mark photos as keepers. {"act":"keep","find":"...","best":N,"by":KEY,"per":"stack"}  (best, by, per only when said)
+"show" = show only some. {"act":"show","find":"..."}
+"order" = sort all photos. {"act":"order","by":KEY}
+
+PART is one of
+{"find":"what is in the picture"}
+{"same_day_as":"what is in the picture"}  other photos from the days that thing was shot
+{"rest":true}  everything left: other days, everything else
+A PART can also have "by":KEY when it is ranked, and "small":true when its rows are minimized, collapsed, folded or shrunk.
+KEY: sharp (focus, sharpness), light (brightness), newest, time, faces, size
+
+"keep X on top", "keep X separate", "keep X together" mean arrange, not keep.
+A divider is always drawn between parts. Ignore spelling mistakes.
+
+boats first then everything else
+{"act":"arrange","parts":[{"find":"boats"},{"rest":true}]}
+keep temples up top by brightness, below that whatever else i shot those days, collapse the other days
+{"act":"arrange","parts":[{"find":"temples","by":"light"},{"same_day_as":"temples"},{"rest":true,"small":true}]}
+keep the 3 sharpest of every stack
+{"act":"keep","best":3,"by":"sharp","per":"stack"}
+keep all the boats
+{"act":"keep","find":"boats"}
+just the temples
+{"act":"show","find":"temples"}
+sharpest first
+{"act":"order","by":"sharp"}`;
+  const FLAT_RE = /\b(up top|up front|on top|(?:at|to) the (?:top|bottom)|then|sections?|di?viders?|sep[ae]rate(?:d|ly)?|below|beneath|under(?:neath)?|same day|th(?:at|ose) days?|other days|the rest|everything else|minimi[sz]ed?|collapsed?|folded|small rows)\b/i;
+  const FLAT_NOT = ['unkeep', 'look', 'crop', 'heal', 'remove', 'stitch', 'export', 'mark'];
+  const FLAT_KEY = { focus: 'sharp', sharp: 'sharp', sharpness: 'sharp', sharpest: 'sharp', light: 'light', bright: 'light', brightness: 'light', brightest: 'light', newest: 'newest', latest: 'newest', faces: 'faces', time: 'time', oldest: 'time' };
+  const flatAsk = q => FLAT_RE.test(q) && !FLAT_NOT.some(op => (PLAN_BASE[op] || []).some(w => planWords(q).includes(w)));
+  const flatLMs = new Map();
+  const flatLM = q => {
+    const k = q.toLowerCase(), hit = flatLMs.get(k); if (hit && Date.now() - hit.t < 30000) return hit.p;
+    const p = Promise.resolve(native('askModel', { system: FLAT_SYS, user: q.slice(0, 400), flat: true })).then(r => { if (!r || !r.flat) flatLMs.delete(k); return r; }, () => { flatLMs.delete(k); return null; });
+    flatLMs.set(k, { p, t: Date.now() }); while (flatLMs.size > 8) flatLMs.delete(flatLMs.keys().next().value);
+    return p;
+  };
+  // the model's parts → {parts: [{find | day | rest, by, small}]}, or null when they are not an arrangement of at least two parts
+  const flatParts = g => {
+    if (!g || g.act !== 'arrange' || !Array.isArray(g.parts)) return null; const all = FLAT_KEY[String(g.by || g.order || '').toLowerCase()] || null, out = [];
+    for (const p of g.parts.slice(0, 8)) { if (!p || typeof p !== 'object') return null; const w = x => typeof x === 'string' ? x.trim().slice(0, 60) : '', by = FLAT_KEY[String(p.by || '').toLowerCase()] || all, x = { by, small: p.small === true };
+      if (p.rest === true) out.push(Object.assign(x, { rest: true })); else if (w(p.same_day_as)) out.push(Object.assign(x, { day: w(p.same_day_as) })); else if (w(p.find)) out.push(Object.assign(x, { find: w(p.find) })); else return null; }
+    const k = out.findIndex(p => p.rest); if (k >= 0) out.push(...out.splice(k, 1)); else out.push({ rest: true, by: all, small: false });   // what no part names is always shown, last
+    return out.length > 1 && out.filter(p => p.rest).length === 1 ? { parts: out } : null;
+  };
+  // words the page measures itself; everything else is what the photos show (the image match, and Vision's own tags)
+  const FLAT_IS = { people: { has: 'people' }, person: { has: 'people' }, faces: { has: 'faces' }, sky: { has: 'sky' }, sharp: { is: 'sharp' }, soft: { is: 'soft' }, blurry: { is: 'soft' }, dark: { is: 'dark' }, bright: { is: 'bright' }, kept: { is: 'kept' }, keepers: { is: 'kept' }, picks: { is: 'kept' }, unkept: { is: 'unkept' } };
+  const flatRun = (q, g, base, t0) => {
+    const F = flatParts(g), W = planWorld(), end = o => Object.assign(base, o, { ms: Date.now() - t0 }); if (!F || !W) return Promise.resolve(null);
+    const word = f => f.toLowerCase().replace(/^(?:the|all|any|my) /, '').replace(/ (?:photos?|pics?|pictures?|shots?|ones)$/, ''), names = [...new Set(F.parts.map(p => p.find || p.day).filter(Boolean).map(word))];
+    return planMatches(names.filter(w => !FLAT_IS[w]).map(w => ({ match: w }))).then(M => {
+      const got = new Map(names.map(w => { const run = on => planRun({ v: 1, do: [{ op: 'view', on }] }, planWorld(), M).effects, ids = new Set();
+        for (const on of FLAT_IS[w] ? [{ where: FLAT_IS[w], in: '@all' }] : [{ match: w, in: '@all' }, { where: { tag: w }, in: '@all' }]) for (const e of run(on)) (e.on || []).forEach(id => ids.add(id));
+        return [w, ids]; }));
+      const none = names.find(w => !got.get(w).size); if (none) return end({ ok: false, flat: true, why: 'no photo looks like “' + none + '”' });
+      const day = id => { const p = W.P.get(id); return p && p.date != null ? new Date(p.date).toDateString() : null; }, lum = p => p.lum == null ? -1 : p.lum > 1 ? p.lum / 100 : p.lum, at = new Map(W.order.map((id, i) => [id, i]));
+      const val = { sharp: p => p.sharp || 0 /* the preview's own, until the Mac has measured the row (cvOrd) */, light: p => lum(p), faces: p => p.faces || 0, newest: p => p.date || 0, time: p => -(p.date || 0) };
+      const seen = new Set(), hasDay = F.parts.some(p => p.day), bands = [];
+      for (const p of F.parts) {
+        let ids; if (p.rest) ids = W.order; else if (p.day) { const D = new Set([...got.get(word(p.day))].map(day).filter(Boolean)); ids = W.order.filter(id => D.has(day(id))); } else ids = W.order.filter(id => got.get(word(p.find)).has(id));
+        ids = ids.filter(id => !seen.has(id)); ids.forEach(id => seen.add(id)); if (!ids.length) continue;
+        if (val[p.by]) ids = ids.slice().sort((a, b) => val[p.by](W.P.get(b) || {}) - val[p.by](W.P.get(a) || {}) || at.get(a) - at.get(b));
+        bands.push({ name: p.find || (p.day ? 'same day' : hasDay ? 'other days' : 'the rest'), ids, loud: true, exact: !!p.find && !bands.length, one: !!(p.find && p.by), by: p.by === 'sharp' ? 'sharp' : val[p.by] ? 'given' : null, fold: p.small });
+      }
+      if (bands.length < 2) return end({ ok: false, flat: true, why: 'every photo is in one part' });
+      return end({ ok: true, flat: true, why: '', program: g, steps: [{ k: 'arrange', bands }], say: [bands.map(b => b.name + ' ' + b.ids.length).join(' · ')], cant: [], gate: '', n: bands[0].ids.length, ids: bands[0].ids.slice(0, 5000) });
+    });
+  };
   // on: LM Studio has the planner loaded (the warm said so, or it answered the last ask); off, the page doesn't ask it (and shows no chip)
   let planOn = false;
   window.lumina.askPlannerWarm = () => Promise.resolve(native('askPlanWarm', {})).then(r => { planOn = !!(r && r.ready); return r && typeof r === 'object' ? r : null; }, () => { planOn = false; return null; });
@@ -2404,6 +2481,9 @@ ${GLOSS}`;
   window.lumina.askPlanner = (ask, opt) => {
     const q = String(ask == null ? '' : ask).trim().slice(0, 400), t0 = Date.now(), o = opt || {};
     const c = askCard(); if (!q || !c) return Promise.resolve(null);
+    if (flatAsk(q) && !o.shadow) return (o.pre ? Promise.resolve(flatLM(q)).then(() => ({ pre: true })) : flatLM(q).then(r => r && r.flat ? flatRun(q, r.flat, { model: String(r.model || ''), lm: +r.ms || 0, raw: r.flat }, t0) : null, () => null)).then(r => r || plan());
+    return plan();
+    function plan() {
     const user = planUser(q, c), W0 = planWorld();   // the world as the ask saw it (the line's own answer may change the screen before the planner answers)
     if (o.pre) { planLM(user); return Promise.resolve({ pre: true }); }
     return planLM(user).then(r => r && typeof r === 'object' ? JSON.parse(JSON.stringify(r)) : r).then(r => {
@@ -2413,6 +2493,7 @@ ${GLOSS}`;
       if (!r.program || r.valid === false) return Object.assign(base, { ok: false, why: 'invalid: ' + ((r.errs || [])[0] || 'no program'), ms: Date.now() - t0 });
       return planFrom(q, r.program, base, t0, W0);
     }, () => ({ ok: false, why: 'no planner answered', ms: Date.now() - t0 }));
+    }
   };
   // Waking and reading ahead (Debug, the loopback models). askWarmNow: one token through each ask model LM Studio has loaded (the
   // Mac: at most once in 20 s), since a model unused for a minute or two answers its first prompt in ~5 s, not ~0.4 s (weights
@@ -2432,7 +2513,7 @@ ${GLOSS}`;
     const user = planUser(q, c);
     // a stored or learned example answers ⏎ without the planner (askPlanGo): then nothing is read ahead
     const ex = typeof window.lumina.askExamples === 'function' ? Promise.resolve(window.lumina.askExamples(q)).catch(() => null) : Promise.resolve(null);
-    ex.then(e => { const e0 = e && e.program && e.examples && e.examples[0]; if (e0 && (e0.src === 'shoot' || e0.src === 'learned')) return; const k = current && current.state.ask; if (k && String(k.q || '').trim() === q) planLM(user); });
+    ex.then(e => { const e0 = e && e.program && e.examples && e.examples[0]; if (e0 && (e0.src === 'shoot' || e0.src === 'learned')) return; const k = current && current.state.ask; if (k && String(k.q || '').trim() === q) { if (flatAsk(q)) flatLM(q); else planLM(user); } });
     return true;
   };
   // The rewrite read ahead: a phrase with a word the line can't read is the one ⏎ hands to askModel (the page's askModelGo, same

@@ -21,6 +21,8 @@ eq('word order does not matter',st('warmer sky day 2'),{scope:[{k:'has',v:'sky',
 eq('a place after a move verb: put these before 9:05',pl('put these before 9:05').ops,[{op:'move',to:{kind:'before',at:545}}]);
 eq('…and a file: drag it after DSC01004',pl('drag it after dsc01004').ops,[{op:'move',to:{kind:'after',file:'dsc01004'}}]);
 eq('without a move verb, after 14:00 is still a time',st('day 1 after 14:00').scope.some(c=>c.k==='time'),true);
+eq('keep … up top / separate: where they go, never a keep',['keep people up top','keep the sky ones separate','keep people on top sharpest first','keep people together'].map(q=>st(q).verb.k),['show','show','show','show']);
+eq('…a keep that chooses stays one',['keep people','keep people and put them on top'].map(q=>st(q).verb.k),['keep','keep']);
 eq('scope alone means show',st('day 1').verb,{k:'show'});
 eq('filler words are skipped',st('show me only the photos from day 3'),{scope:[{k:'kind',v:'photo',not:false},{k:'day',v:3,not:false}],verb:{k:'show'},unknown:[]});
 eq('show never replaces a real verb',st('show day 2 keep').verb,{k:'keep'});
