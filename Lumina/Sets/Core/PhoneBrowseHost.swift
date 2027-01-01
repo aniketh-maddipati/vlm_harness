@@ -65,7 +65,7 @@ final class PhoneBrowseHost {
             return await thumb("phone|" + id, body) { px in await self.phone.thumb(id, px: px) }
         case "copy":
             let want = ids(body), some = items.filter { want.contains($0.file.key) }
-            return await copy("phone", some.map { job($0.file.key, $0.file.name, $0.file.bytes, $0.file.at) })
+            return await copy("phone", some.map { job($0.file.key, $0.file.name, $0.file.bytes, $0.file.at) }, whole: Self.whole(body))
         case "cancel": cancelled.insert("phone"); phone.cancel()
         default: return NSNull()
         }
@@ -203,7 +203,7 @@ final class PhoneBrowseHost {
                     case .failed(let why): return .no(why)
                     }
                 }
-            })
+            }, whole: Self.whole(body))
         case "cancel": cancelled.insert("photos"); photos.cancel()
         default: return NSNull()
         }
@@ -295,10 +295,13 @@ final class PhoneBrowseHost {
     /// One file at a time: into the app's own staging folder, checked against its source there, then a verified copy
     /// (`SetsFileOps.copyVerified`: never over another file, SHA-256 read back) into the dated folder tethered shots go to.
     /// The same shot copied from the phone and from Photos is the same bytes, so it lands once.
-    private func copy(_ who: String, _ jobs: [Job]) async -> [String: Any] {
+    private func copy(_ who: String, _ jobs: [Job], whole: Int64 = 0) async -> [String: Any] {
         func say() { places.say(who, who == "phone" ? phoneState() : photosState()) }
         guard copying[who] == nil else { return ["copied": [] as [Any], "failed": [] as [Any], "why": "A copy is already running."] }
         if case .wait(let why) = places.destination(jobs.first?.at) { return ["copied": [] as [Any], "failed": [] as [Any], "needs": true, "why": why] }
+        if case .folder(let dest) = places.destination(jobs.first?.at), let why = Self.noRoom(max(whole, jobs.reduce(0) { $0 + max(0, $1.bytes) }), free: Self.free(dest)) {
+            return ["copied": [] as [Any], "failed": [] as [Any], "why": why]     // said before the first file, not after the disk is full
+        }
         copying[who] = ["done": 0, "of": jobs.count]
         cancelled.remove(who)
         say()
@@ -351,11 +354,26 @@ final class PhoneBrowseHost {
 
     /// Whether the disk `dir` is on (or will be made on) has no room for a file and a little more.
     private static func full(_ dir: URL, needs: Int64) -> Bool {
+        guard let free = free(dir) else { return false }
+        return free < needs + (200 << 20)
+    }
+
+    /// What is free on the disk `dir` is on (or will be made on).
+    private static func free(_ dir: URL) -> Int64? {
         var at = dir
         while !FileManager.default.fileExists(atPath: at.path), at.path != "/" { at.deleteLastPathComponent() }
-        guard let free = (try? at.resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity else { return false }
-        return Int64(free) < needs + (200 << 20)
+        return (try? at.resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity.map(Int64.init)
     }
+
+    /// Why a whole copy can't start: it would not fit with a little to spare. nil: it fits, or nobody knows.
+    nonisolated static func noRoom(_ needs: Int64, free: Int64?) -> String? {
+        guard let free, needs > 0, free < needs + (200 << 20) else { return nil }
+        func gb(_ b: Int64) -> String { b < 1_000_000_000 ? "\(max(1, b / 1_000_000)) MB" : String(format: b < 10_000_000_000 ? "%.1f GB" : "%.0f GB", Double(b) / 1e9) }
+        return "doesn’t fit · \(gb(needs)) to copy, \(gb(max(0, free))) free · grab fewer"
+    }
+
+    /// The size of all of a copy the page sends in parts, as it read it from the list.
+    private static func whole(_ body: [String: Any]) -> Int64 { Int64(SetsNumber.int(body["bytes"], in: 0 ... SetsNumber.maxSafeInteger) ?? 0) }
 
     // MARK: Where else each shot lives
 

@@ -77,6 +77,7 @@ ok(r.out.length === 2 && r.out.every(id => [3, 4].map(i => ids[i]).includes(id))
   ok(!!at, 'an empty spot on the canvas to click', at); await page.mouse.click(at.x, at.y); await wait(200); ok(await L(() => document.activeElement !== __lumina.logic().askRef.current), 'the click leaves the line'); }
 await key('Meta+ArrowDown', 300);
 ok((await L(() => __lumina.logic().state.cur)) === ids[4], '⌘↓ jumps to the next marked photo', await L(() => __lumina.logic().state.cur));
+await key('Meta+ArrowUp', 300); await L(() => __lumina.logic().askRef.current.focus()); await key('Meta+ArrowDown', 300); ok((await L(() => [__lumina.logic().state.cur, document.activeElement === __lumina.logic().askRef.current])).join() === ids[4] + ',true', '…and with the caret still in the ask line, where ⏎ leaves it', await L(() => __lumina.logic().state.cur));
 await L(() => { const l = __lumina.logic(); l.__sn = l.cvScreenN; l.cvScreenN = () => 2; }); r = await find('street'); await L(() => { const l = __lumina.logic(); l.cvScreenN = l.__sn; });
 const dv = await L(() => [...document.querySelectorAll('[data-lumina="band-divider"]')].map(e => e.textContent.trim()));
 ok(r.cur && r.cur.bands && r.cur.bands.length === 2 && r.cells >= 8 && !/rule/.test(r.rep) && r.cur.rule === 6 && dv.length === 2, 'more than a screen, in a few rows: split into bands with a divider each, nothing hidden (rule 6)', [r, dv]);
