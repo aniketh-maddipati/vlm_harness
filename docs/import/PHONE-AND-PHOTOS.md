@@ -113,8 +113,6 @@ Mac Photos, whole path: Add tile → macOS's prompt → 12,898 photos and 1,200 
 What was wrong, and is the page's to fix (`lumina-import.js`, `lumina-files.js`):
 
 - ~~While Tether iPhone is on, the Add tile leaves "iPhone" out and says nothing.~~ Gone: one square, no Tether switch (2026-12-31).
-- ~~File ▸ Add from Phone over Import: Import's squares are drawn on top of the phone page.~~ Fixed: the page is over all of Import, which takes no keys behind it.
-- ~~The whole library can be grabbed with one ⌘A, and the copy then starts with no question and no look at the free space.~~ Fixed: more than 500 files or 20 GB
-  is asked about on the button itself ("Copy all 12,898 photos · 48 GB?", the same press again starts it, esc or a change takes it back), and the Mac refuses a
-  whole copy that does not fit before its first file (`PhoneBrowseHost.noRoom`).
-- ~~After leaving Import and coming back, ⌘Z no longer takes a grab back.~~ Fixed: a grab's steps last as long as the grab does (not across a page reload).
+- File ▸ Add from Phone over Import: Import's squares are drawn on top of the phone page.
+- The whole library can be grabbed with one ⌘A, and "Copy and sort 12,898 photos" then starts with no question and no look at the free space.
+- After leaving Import and coming back, ⌘Z no longer takes a grab back.

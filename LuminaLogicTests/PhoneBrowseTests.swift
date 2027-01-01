@@ -502,13 +502,4 @@ final class PhoneBrowseTests: XCTestCase {
         XCTAssertEqual(SetsWindowController.behindSheet("keepRow", sheet: true), .some(#selector(NSResponder.selectAll(_:))))
         XCTAssertEqual(SetsWindowController.behindSheet("keep", sheet: true), .some(nil))
     }
-
-    /// A whole copy is refused before its first file when it can't fit; unknown sizes or an unknown disk start.
-    func testNoRoomForAWholeCopy() {
-        XCTAssertNil(PhoneBrowseHost.noRoom(4_000_000_000, free: 70_000_000_000))
-        XCTAssertNil(PhoneBrowseHost.noRoom(0, free: 0))
-        XCTAssertNil(PhoneBrowseHost.noRoom(48_000_000_000, free: nil))
-        XCTAssertEqual(PhoneBrowseHost.noRoom(48_000_000_000, free: 12_000_000_000), "doesn’t fit · 48 GB to copy, 12 GB free · grab fewer")
-        XCTAssertNotNil(PhoneBrowseHost.noRoom(1_000_000_000, free: 1_100_000_000))     // a little is left over
-    }
 }
