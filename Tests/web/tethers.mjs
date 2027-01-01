@@ -40,7 +40,7 @@ try {
   const text = sel => page.$$eval(sel, a => a.map(e => e.innerText.replace(/\s+/g, ' ').trim()));
   const chips = () => text('[data-lumina="tether"]'), rows = () => text('[data-lumina="tether-folder"]');
   await page.waitForFunction(() => document.querySelectorAll('[data-lumina="tether"]').length === 1 && !/Reading/.test(document.querySelector('[data-lumina="tether"]').innerText), null, { timeout: 20000 });
-  const fmt = s => new Date(s * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const fmt = s => { const d = new Date(s * 1000); return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }); };   // the page adds the year when it is not this year's
   let c = await chips();
   ok(c.length === 1 && c[0] === 'Drive T7 Allow', 'tethers: the outside drive only: not the Mac\'s own disk, not the card (it has its own tile)', c);
   ok((await rows()).length === 0 && (await page.$$('[data-lumina="tether-more"]')).length === 0, 'tethers: no survey and no mark before the drive is let in');

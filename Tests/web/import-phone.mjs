@@ -7,7 +7,7 @@ import path from 'path';
 import { L, PICS, at, bridge, done, fresh, go, jpegs, note, ok, page, pics, row, shot, sorted, text, wait } from './import-lib.mjs';
 import { tiff } from './lib.mjs';
 
-const DAY = 864e5, NOON = new Date(2026, 11, 30, 12).getTime();
+const DAY = 864e5, NOON = new Date(2026, 11, 30, 12).getTime(), YR = new Date().getFullYear() === 2026 ? '' : ', 2026';   // the page names the year of a day that is not this year's
 const item = (i, day, o) => ({ id: 'p' + i, name: `IMG_${4000 + i}.ARW`, kind: 'photo', bytes: 2e6, at: NOON - day * DAY - i * 6e4, w: 4032, h: 3024, sec: 0, live: false, edited: false, state: 'new', on: [], ...o });
 const PHONE = () => [...Array.from({ length: 9 }, (_, i) => item(i, 0)), ...Array.from({ length: 6 }, (_, i) => item(20 + i, 1, { state: i < 4 ? 'here' : i === 4 ? 'better' : 'new' })), ...Array.from({ length: 3 }, (_, i) => item(40 + i, 9, { kind: 'clip', name: `IMG_${4040 + i}.MOV`, w: 1920, h: 1080, sec: 9 })), item(60, 500, { state: 'here' })].map(x => x.id === 'p25' ? { ...x, state: 'cloud' } : x);
 const MAC = () => Array.from({ length: 12 }, (_, i) => item(i, 3 + (i >> 2), { id: 'm' + i, name: `MAC_${i}.ARW`, cloud: i === 0 }));
@@ -54,7 +54,7 @@ await page.click('.li-cable'); await page.waitForSelector(row(C)); await away();
 ok(/16/.test(await text(row(C))) && /3/.test(await text(row(C))) && /Ani/.test(await text(row(C))), 'its square has its name and what is on it', await text(row(C))); { const t = await L(() => document.querySelector('.li-part.p').innerText); ok(/\b24\b/.test(t) && !/\b(28|40)\b/.test(t.replace(/[A-Z][a-z]{2} \d+/g, '')), 'what is on the phone is not counted among the photos that are here', t); }   // days aside: a folder shot on Mar 28 says 28
 await over(); ok(!await sees('.li-cable') && await sees('.li-mac'), 'the tile no longer offers the phone'); await away();
 // 3. inside, by day
-await inside(C, 19); let s = await F(); await shot('p3-inside'); ok(s.rows[0].name === 'Wed, Dec 30' && s.rows[1].name === 'Tue, Dec 29' && /2025$/.test(s.rows[3].name), 'days, the last first, an older one with its year', s.rows.map(r => r.name));
+await inside(C, 19); let s = await F(); await shot('p3-inside'); ok(s.rows[0].name === 'Wed, Dec 30' + YR && s.rows[1].name === 'Tue, Dec 29' + YR && /2025$/.test(s.rows[3].name), 'days, the last first, an older one with its year', s.rows.map(r => r.name));
 ok(s.got.length === 9 && s.got.every(g => g.rel.startsWith('2026-12-30/')), 'the last day is grabbed, not the whole phone', s.got.length); await page.click('.lf-h .lf-all'); await wait(300); s = await F(); ok(s.got.length === 14 && !s.got.some(g => /402[0-3]|4060/.test(g.rel)), 'Grab all takes everything but what is on this Mac already', s.got.length); await shot('p3b-all'); ok(await L(() => { const E = [...document.querySelectorAll('.lf-t.have')]; return E.length > 0 && E.every(e => +getComputedStyle(e.querySelector('u')).opacity < 0.5 && /on this Mac already/.test(e.title)); }), 'those are dim, and say so when pointed at');
 ok(/Copy and sort 11 photos/.test(await text(btn)) && await text('.lf-tray button.v') === 'Copy and open 3 clips', 'the tray says it copies first', await text(btn)); ok(!M.ops.includes('phone:copy'), 'nothing is copied by looking');
 // 4. copy, then open exactly those
