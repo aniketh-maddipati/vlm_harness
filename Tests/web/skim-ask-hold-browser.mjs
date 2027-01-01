@@ -21,6 +21,8 @@ const T = fs.mkdtempSync(path.join(os.tmpdir(), 'skim-hold-')), page = path.join
 execFileSync('python3', [path.join(ROOT, 'Scripts/build-skim-preview.py'), page], {stdio:'ignore'});
 const dir = path.join(T, 'dump'); fs.mkdirSync(dir, {recursive:true});
 [2, 2, 8, 8, 12, 12].forEach((s, i) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24:duration=' + s, '-vf', 'hue=h=' + (i + 1) * 37, '-c:v', 'libvpx-vp9', '-b:v', '300k', path.join(dir, 'C000' + (i + 1) + '.webm')]));
+// the clips' time is their file's: midday, or a run after 18:00 makes "a summer evening" name all six
+fs.readdirSync(dir).forEach(f => { const t = new Date(); t.setHours(12, 0, 0, 0); fs.utimesSync(path.join(dir, f), t, t); });
 const ASK = fs.readFileSync(path.join(ROOT, 'design/handoff/lumina-cull/lumina-ask.js'), 'utf8');
 const STUB = `window.__asked = []; window.__warmed = []; window.__answer = null; window.__wait = 0;
   window.lumina = window.lumina || {}; window.lumina.video = Object.assign(window.lumina.video || {}, {askModel: b => { if (b && b.warm) { window.__warmed.push(b); return Promise.resolve({steps:[], cant:[]}); } window.__asked.push(b); const a = window.__answer; return new Promise(res => setTimeout(() => res(typeof a === 'function' ? a(b) : a), window.__wait)); }});`;

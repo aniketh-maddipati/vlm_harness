@@ -72,7 +72,10 @@ const find = async q => { await reset(); await open(); await type(q); await wait
 let r = await find('river');
 ok(r.cur && r.cur.hl && !r.cur.bands && r.cells === 9 && !/marked|rule|split/.test(r.rep) && r.cur.rule === 3, 'a few photos (one screen or less): marked on the main view, nothing hidden, no internal words in the line (rule in current())', r);
 ok(r.out.length === 2 && r.out.every(id => [3, 4].map(i => ids[i]).includes(id)) && r.at === ids[3], '…the two outlined, the cursor on the first', r.out);
-await L(() => document.activeElement && document.activeElement.blur()); await key('Meta+ArrowDown', 300);
+// leave the line with a click, as a person does: a blur without one gives the caret back on the next frame (by design), and the key raced it
+{ const at = await L(() => { for (let y = innerHeight - 60; y > 80; y -= 12) for (let x = innerWidth - 30; x > 200; x -= 40) { const e = document.elementFromPoint(x, y); if (e && !e.closest('[data-tile],[data-lumina^="ask"],button,a,input,textarea') && getComputedStyle(e).cursor !== 'pointer') return { x, y }; } return null; });
+  ok(!!at, 'an empty spot on the canvas to click', at); await page.mouse.click(at.x, at.y); await wait(200); ok(await L(() => document.activeElement !== __lumina.logic().askRef.current), 'the click leaves the line'); }
+await key('Meta+ArrowDown', 300);
 ok((await L(() => __lumina.logic().state.cur)) === ids[4], '⌘↓ jumps to the next marked photo', await L(() => __lumina.logic().state.cur));
 await L(() => { const l = __lumina.logic(); l.__sn = l.cvScreenN; l.cvScreenN = () => 2; }); r = await find('street'); await L(() => { const l = __lumina.logic(); l.cvScreenN = l.__sn; });
 const dv = await L(() => [...document.querySelectorAll('[data-lumina="band-divider"]')].map(e => e.textContent.trim()));
